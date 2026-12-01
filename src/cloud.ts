@@ -8,12 +8,13 @@ const validUrl=typeof url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.t
 export const cloud=validUrl&&key?.startsWith('sb_publishable_')?createClient(url!,key):null;
 function safeError(error:{code?:string}){if(error.code==='P0001')return Error('Limite de operações atingido. Tente novamente em um minuto.');if(error.code==='40001')return Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
 export class AccessDeniedError extends Error{}
-export type Row={id:string;payload:Vehicle;revision:number};
+export type Row={id:string;payload:Vehicle;revision:number;customer_id?:string|null;vehicle_id?:string|null};
+const unpack=(r:Row):Row=>({...r,payload:{...r.payload,customerId:r.customer_id??undefined,vehicleId:r.vehicle_id??undefined}});
 export async function loadOrders():Promise<Row[]> {
  if(!cloud)throw Error('Conexão não configurada.');
  const access=await cloud.rpc('aroeira_account_allowed');if(access.error)throw safeError(access.error);if(access.data!==true)throw new AccessDeniedError('Esta conta ainda não possui autorização para usar o aplicativo.');
  const rows:Row[]=[];let cursor:string|undefined;
- for(;;){let q=cloud.from('service_orders').select('id,payload,revision').order('id').limit(500);if(cursor!==undefined)q=q.gt('id',cursor);const {data,error}=await q;if(error)throw safeError(error);const batch=data as Row[];rows.push(...batch);if(batch.length<500)return rows;cursor=batch[batch.length-1].id;}
+ for(;;){let q=cloud.from('service_orders').select('id,payload,revision,customer_id,vehicle_id').order('id').limit(500);if(cursor!==undefined)q=q.gt('id',cursor);const {data,error}=await q;if(error)throw safeError(error);const batch=data as Row[];rows.push(...batch.map(unpack));if(batch.length<500)return rows;cursor=batch[batch.length-1].id;}
 
 }
 export async function saveOrder(v:Vehicle,previous:Row|undefined):Promise<Row>{
@@ -27,7 +28,7 @@ export async function saveOrder(v:Vehicle,previous:Row|undefined):Promise<Row>{
  else if(old&&v.status===old.status&&newPaid>oldPaid){action='receive';fields={amount:newPaid-oldPaid}}
  else if(old&&v.status===old.status&&newPaid===oldPaid){action='edit';fields=editable(v)}
  else throw Error('Operação inválida.');
- const {data,error}=await cloud.rpc('aroeira_order_command',{p_id:v.id,p_action:action,p_revision:previous?.revision??null,p_fields:fields});
- if(error)throw safeError(error);if(!data)throw Error('Não foi possível confirmar a operação.');return data as Row;
+ const {data,error}=await cloud.rpc('aroeira_linked_order_command',{p_id:v.id,p_action:action,p_revision:previous?.revision??null,p_fields:fields,p_vehicle_id:action==='create'?v.vehicleId??null:null,p_vehicle_revision:action==='create'?v.registryRevision??null:null});
+ if(error)throw safeError(error);if(!data)throw Error('Não foi possível confirmar a operação.');return unpack(data as Row);
 }
 export type {Session};
