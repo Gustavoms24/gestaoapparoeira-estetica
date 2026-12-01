@@ -1,2 +1,2 @@
 # Aroeira Gestão
-Versão 0.1.0-alpha. Aplicativo mobile de demonstração. React, TypeScript e Vite. Execute npm install e npm run dev. Build: npm run build. Dados fictícios locais; não inserir dados reais.
+Mobile demo 0.1.0-alpha. npm install; npm run dev; npm run build. Dados locais fictícios. Capacitor apenas configuração preliminar.
