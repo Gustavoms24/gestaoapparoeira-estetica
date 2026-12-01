@@ -1,5 +1,5 @@
 -- Run inside a transaction with 02/03/04 installed; rollback afterwards. No persistent fixture.
-select set_config('request.jwt.claim.sub',(select id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
 select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
 set local role authenticated;
 do $$
