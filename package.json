@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run security:check && tsc --noEmit && vite build",
-    "security:check": "node security/check.mjs"
+    "build": "npm run security:check && npm run test:operations && tsc --noEmit && vite build",
+    "security:check": "node security/check.mjs",
+    "test:operations": "node tests/operations.mjs"
   },
   "dependencies": {
     "react": "19.1.0",
