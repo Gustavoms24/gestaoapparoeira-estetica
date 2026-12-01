@@ -6,7 +6,7 @@ const key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // A public browser key is intentional; never accept an administrative key.
 const validUrl=typeof url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(url);
 export const cloud=validUrl&&key?.startsWith('sb_publishable_')?createClient(url!,key):null;
-function safeError(error:{code?:string}){if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
+function safeError(error:{code?:string}){if(error.code==='40001')return Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
 export type Row={id:string;payload:Vehicle;revision:number};
 export async function loadOrders():Promise<Row[]> {
  if(!cloud)throw Error('Conexão não configurada.');
@@ -14,7 +14,16 @@ export async function loadOrders():Promise<Row[]> {
 }
 export async function saveOrder(v:Vehicle,previous:Row|undefined):Promise<Row>{
  if(!cloud)throw Error('Conexão não configurada.');
- const query=previous?cloud.from('service_orders').update({payload:v}).eq('id',v.id).eq('revision',previous.revision):cloud.from('service_orders').insert({id:v.id,payload:v});
- const {data,error}=await query.select('id,payload,revision').maybeSingle();if(error)throw safeError(error);if(!data)throw Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');return data as Row;
+ const editable=(order:Vehicle)=>({model:order.model,plate:order.plate,client:order.client,phone:order.phone,color:order.color,due:order.due,notes:order.notes,items:order.items??[{name:order.service,cents:order.cents}]});
+ const old=previous?.payload;
+ const oldPaid=old?.paid??0,newPaid=v.paid??0;
+ let action:'create'|'edit'|'advance'|'receive',fields:Record<string,unknown>;
+ if(!previous){action='create';fields=editable(v)}
+ else if(old&&v.status===old.status+1&&newPaid===oldPaid){action='advance';fields={}}
+ else if(old&&v.status===old.status&&newPaid>oldPaid){action='receive';fields={amount:newPaid-oldPaid}}
+ else if(old&&v.status===old.status&&newPaid===oldPaid){action='edit';fields=editable(v)}
+ else throw Error('Operação inválida.');
+ const {data,error}=await cloud.rpc('aroeira_order_command',{p_id:v.id,p_action:action,p_revision:previous?.revision??null,p_fields:fields});
+ if(error)throw safeError(error);if(!data)throw Error('Não foi possível confirmar a operação.');return data as Row;
 }
 export type {Session};
