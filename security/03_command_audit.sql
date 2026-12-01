@@ -49,6 +49,7 @@ declare actor uuid:=auth.uid(); current_order public.service_orders%rowtype; sav
  allowed_fields constant text[]:=array['model','plate','client','phone','color','due','notes','items'];
 begin
  if actor is null or coalesce(auth.jwt()->>'is_anonymous','false')='true' then raise exception 'Operação não autorizada' using errcode='42501'; end if;
+ perform aroeira_private.enforce_write_budget();
  if p_id is null or length(p_id) not between 1 and 100 or p_action is null or p_action not in ('create','edit','advance','receive')
  or jsonb_typeof(p_fields) is distinct from 'object' or octet_length(p_fields::text)>32768 then raise exception 'Operação inválida' using errcode='23514'; end if;
  if p_action in ('create','edit') then

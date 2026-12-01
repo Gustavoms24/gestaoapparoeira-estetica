@@ -6,7 +6,7 @@ const key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
 // A public browser key is intentional; never accept an administrative key.
 const validUrl=typeof url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(url);
 export const cloud=validUrl&&key?.startsWith('sb_publishable_')?createClient(url!,key):null;
-function safeError(error:{code?:string}){if(error.code==='40001')return Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
+function safeError(error:{code?:string}){if(error.code==='P0001')return Error('Limite de operações atingido. Tente novamente em um minuto.');if(error.code==='40001')return Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
 export type Row={id:string;payload:Vehicle;revision:number};
 export async function loadOrders():Promise<Row[]> {
  if(!cloud)throw Error('Conexão não configurada.');

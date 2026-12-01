@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "npm run security:check && tsc --noEmit && vite build",
+    "security:check": "node security/check.mjs"
   },
   "dependencies": {
     "react": "19.1.0",
@@ -14,7 +15,7 @@
     "@supabase/supabase-js": "2.49.4"
   },
   "devDependencies": {
-    "vite": "6.3.5",
+    "vite": "6.4.6",
     "typescript": "5.8.3",
     "@types/react": "19.1.2",
     "@types/react-dom": "19.1.2"
