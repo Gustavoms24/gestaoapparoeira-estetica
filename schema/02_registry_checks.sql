@@ -1,0 +1,33 @@
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
+set local role authenticated;
+do $$declare c jsonb; v jsonb; o jsonb; cid uuid; vid uuid; oid text:='cycle2-test-'||gen_random_uuid()::text; fields jsonb;begin
+ c:=public.aroeira_registry_command('customer',null,null,'{"name":"Teste ciclo 2","phone":"11999999999"}');cid:=(c->>'id')::uuid;
+ v:=public.aroeira_registry_command('vehicle',null,null,jsonb_build_object('plate','TST-9Z98','model','Teste','customer_id',cid));vid:=(v->>'id')::uuid;
+ begin perform public.aroeira_registry_command('vehicle',null,null,jsonb_build_object('plate','TST9Z98','model','Teste'));raise exception 'duplicate accepted';exception when unique_violation then null;end;
+ begin perform public.aroeira_registry_command('customer',cid,999,'{"name":"Falha"}');raise exception 'stale accepted';exception when serialization_failure then null;end;
+ begin perform public.aroeira_registry_command('vehicle',vid,1,jsonb_build_object('plate','TST9Z98','model','Teste','customer_id',gen_random_uuid()));raise exception 'invalid owner accepted';exception when insufficient_privilege then null;end;
+ v:=public.aroeira_registry_command('vehicle',vid,1,jsonb_build_object('plate','TST9Z98','model','Teste atualizado','customer_id',cid));
+ if (v->>'revision')::int<>2 then raise exception 'revision failed';end if;
+ fields:='{"model":"Teste atualizado","plate":"TST-9Z98","client":"Teste ciclo 2","items":[{"name":"Teste","cents":10000}]}';
+ begin perform public.aroeira_linked_order_command(oid,'create',null,fields,vid,1);raise exception 'stale vehicle accepted';exception when serialization_failure then null;end;
+ o:=public.aroeira_linked_order_command(oid,'create',null,fields,vid,2);
+ if (o->>'vehicle_id')::uuid is distinct from vid or (o->>'customer_id')::uuid is distinct from cid then raise exception 'order links failed';end if;
+ o:=public.aroeira_linked_order_command(oid,'advance',(o->>'revision')::bigint,'{}',null,null);
+ if (o->>'customer_id')::uuid is distinct from cid then raise exception 'link lost';end if;
+ c:=public.aroeira_registry_command('customer',cid,1,'{"name":"Nome alterado"}');
+ if not exists(select 1 from public.service_orders where id=oid and payload->>'client'='Teste ciclo 2' and customer_id=cid) then raise exception 'history changed';end if;
+ if has_table_privilege('authenticated','public.customers','INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.registered_vehicles','INSERT,UPDATE,DELETE') or has_function_privilege('anon','public.aroeira_registry_command(text,uuid,bigint,jsonb)','execute') then raise exception 'unsafe grants';end if;
+ perform set_config('aroeira.c2_customer',cid::text,true);
+end$$;
+reset role;
+do $$begin if (select count(*) from aroeira_private.registry_audit where record_id=current_setting('aroeira.c2_customer')::uuid)<>2 then raise exception 'audit mismatch';end if;end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000099","role":"authenticated","is_anonymous":false}',true);
+set local role authenticated;
+do $$begin
+ if exists(select 1 from public.customers where id=current_setting('aroeira.c2_customer')::uuid) then raise exception 'cross-owner read';end if;
+ begin perform public.aroeira_registry_command('customer',null,null,'{"name":"Teste"}');raise exception 'unauthorized write';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+select 'cycle 2 registry checks passed' as result;
