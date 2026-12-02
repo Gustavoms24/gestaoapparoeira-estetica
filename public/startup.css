@@ -21,3 +21,10 @@ html,body{margin:0;min-height:100%;background:#111114}
 @keyframes aroeira-boot-spin{to{transform:rotate(360deg)}}
 @keyframes aroeira-boot-flow{0%{transform:translateX(-100%)}100%{transform:translateX(230%)}}
 @media(prefers-reduced-motion:reduce){.boot-logo-wrap::before,.boot-progress span{animation:none}.boot-progress span{width:100%}}
+
+/* Refined launch halo, without adding artificial startup delay. */
+.boot-logo-wrap::after{inset:7px;border:1px solid #ffffff09;box-shadow:0 0 26px #d9213816}
+.boot-logo{filter:drop-shadow(0 5px 12px #00000033)}
+.boot-progress{height:3px;width:148px}
+.boot-brand strong{letter-spacing:4.4px}
+@media(prefers-reduced-motion:reduce){.boot-logo-wrap::before,.boot-progress span{animation:none!important}}

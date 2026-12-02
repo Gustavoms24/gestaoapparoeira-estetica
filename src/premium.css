@@ -1,0 +1,78 @@
+/* Aroeira premium motion and visual system. Presentation only; all operational states remain unchanged. */
+:root{--premium-ease:cubic-bezier(.2,.75,.25,1);--premium-accent:var(--red);--premium-card-shadow:0 6px 20px #00000016;--premium-inner:inset 0 1px 0 #ffffff09;--premium-radius:17px;--premium-nav-shadow:0 -12px 36px #00000024;--premium-glow:#e5253c20;--premium-border:var(--line)}
+:root[data-theme=white],:root[data-theme=white-red]{--premium-card-shadow:0 5px 18px #2530400b;--premium-inner:inset 0 1px 0 #ffffffaa;--premium-nav-shadow:0 -8px 30px #25304010;--premium-glow:#cf20350b}
+:root[data-theme=white]{--premium-glow:#3439450b}
+:root[data-theme=gray-red]{--premium-card-shadow:0 6px 16px #15161a18}
+.app{background:var(--bg);background-image:radial-gradient(ellipse at 96% 0%,var(--premium-glow),transparent 350px);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.app header{background:var(--panel);box-shadow:0 1px 0 #ffffff07;gap:10px}
+.app header .official-logo{border-radius:11px;filter:drop-shadow(0 2px 5px #00000020)}
+.app .brand-caption b{letter-spacing:1.5px;font-weight:850}
+.app .brand-caption small{letter-spacing:1px}
+.app h1{font-weight:800;letter-spacing:-1px;line-height:1.17}
+.app .sub{line-height:1.5}
+.app .section-title{font-weight:750;letter-spacing:-.2px}
+.app .premium-page{min-width:0;animation:premium-page-in 240ms var(--premium-ease) both}
+@keyframes premium-page-in{from{opacity:.55;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.app .hero{isolation:isolate;position:relative;overflow:hidden;border-radius:22px;background:linear-gradient(128deg,var(--hero-a) 0%,var(--hero-b) 100%);border:1px solid #ffffff1a;box-shadow:0 12px 30px #00000025,inset 0 1px 0 #ffffff26}
+.app .hero> :not(.premium-orbits){position:relative;z-index:1}
+.app .hero .hero-top span{letter-spacing:1.2px;font-size:10px}
+.app .hero strong{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:-1.6px}
+.app .hero-progress{height:6px;gap:3px}
+.app .hero-progress .segment{border-radius:5px}
+.premium-orbits{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.premium-orbits::before{content:"";position:absolute;right:-110px;top:-155px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,#ffffff13,transparent 68%);pointer-events:none}
+.premium-orbits i{position:absolute;display:block;right:-52px;top:-56px;width:190px;height:190px;border:1px solid #ffffff16;border-radius:50%;transform:rotate(-22deg) scaleY(.82)}
+.premium-orbits i:nth-child(2){right:-76px;top:-79px;width:238px;height:238px;border-color:#ffffff0e}
+.premium-orbits i:nth-child(3){right:-102px;top:-104px;width:290px;height:290px;border-color:#ffffff0b}
+.app .metric,.app .dash-kpis>div,.app .cash-totals>button,.app .dash-delivered,.app .cash-chart,.app .dash-ranking,.app .vehicle,.app .yard-card,.app .cash-record,.app .registry-card,.app .detail-panel,.app .detail-times>div,.app .management-panel,.app .management-profile,.app .registry-metrics>div{border-radius:var(--premium-radius);box-shadow:var(--premium-card-shadow),var(--premium-inner)}
+.app .metric,.app .dash-kpis>div,.app .cash-totals>button{background:var(--panel);min-width:0}
+.app .metric-icon,.app .management-icon,.app .car,.app .dash-heading-icon{border-radius:12px;box-shadow:inset 0 1px 0 #ffffff0b}
+.app .metric strong,.app .dash-kpis b,.app .cash-totals b,.app .dash-delivered b,.app .cash-chart-value b{font-variant-numeric:tabular-nums;letter-spacing:-.55px}
+.app .metric,.app .dash-kpis>div{animation:premium-card-in 280ms var(--premium-ease) both}
+.app .metric:nth-child(2),.app .dash-kpis>div:nth-child(2){animation-delay:25ms}
+.app .metric:nth-child(3),.app .dash-kpis>div:nth-child(3){animation-delay:50ms}
+.app .metric:nth-child(4),.app .dash-kpis>div:nth-child(4){animation-delay:75ms}
+@keyframes premium-card-in{from{opacity:.75;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.app .primary,.app .entry-action,.auth-screen .primary{border-radius:13px;box-shadow:0 5px 14px #00000020,inset 0 1px 0 #ffffff1c;position:relative}
+.app .primary,.app .outline-action,.app .metric,.app .vehicle,.app .registry-card,.app .cash-record,.app .cash-totals>button,.app .dash-delivered,.app .management-item,.app .management-profile,.app .theme-option,.app .square-add,.app .icon,.app .yard-notify,.app .customer-whatsapp-action,.app .whats,.app .hero-link{transition:transform 140ms var(--premium-ease),box-shadow 170ms ease,background-color 160ms ease,border-color 160ms ease,filter 140ms ease}
+.app .primary:not(:disabled):active,.app .outline-action:not(:disabled):active,.app .metric:not(:disabled):active,.app .vehicle:active,.app .registry-card:active,.app .cash-record:active,.app .cash-totals>button:active,.app .dash-delivered:active,.app .management-profile:active,.app .square-add:active,.app .icon:active,.app .yard-notify:not(:disabled):active,.app .customer-whatsapp-action:not(:disabled):active,.app .whats:active,.app .hero-link:active{transform:scale(.985);filter:brightness(.97)}
+.app .management-item:active,.app .theme-option:active{background:var(--soft)}
+@media(hover:hover) and (pointer:fine){.app .metric:hover,.app .vehicle:hover,.app .registry-card:hover,.app .cash-record:hover,.app .cash-totals>button:hover,.app .dash-delivered:hover,.app .management-profile:hover{border-color:var(--red);box-shadow:0 8px 24px #00000020}.app .primary:not(:disabled):hover{filter:brightness(1.06)}.app .management-item:hover,.app .theme-option:hover{background:var(--soft)}}
+.app .status{border-radius:8px;font-weight:750;letter-spacing:.05px}
+.app .yard-card{border-left-width:3px}
+.app .search{border-radius:13px;transition:border-color 160ms ease,box-shadow 160ms ease}
+.app .search:focus-within{border-color:var(--red);box-shadow:0 0 0 3px var(--premium-glow)}
+.app .search input:focus-visible{outline:none}
+.app .sheet input:focus-visible,.app .sheet select:focus-visible,.app .sheet textarea:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.app .sheet input:not([type=checkbox]),.app .sheet select,.app .sheet textarea,.app .company-form input,.app .company-form textarea{border-radius:11px}
+.app .smart-picker{border-radius:14px}
+.app .smart-register-card{transition:border-color 160ms ease,background-color 160ms ease}
+.app .cash-period,.app .dash-period{border-radius:12px}
+.app .cash-period button,.app .dash-period button{transition:background-color 160ms ease,color 160ms ease,box-shadow 160ms ease}
+.app .cash-period button.chosen,.app .dash-period button.chosen{box-shadow:0 2px 7px #00000012}
+.app .cash-bar-track{border-radius:7px}
+.app .cash-bar-track i{border-radius:6px 6px 0 0;transition:height 250ms var(--premium-ease),opacity 160ms ease}
+.app .cash-bars .focused .cash-bar-track i{opacity:1}
+.app .dash-rank-track i{transition:width 250ms var(--premium-ease)}
+.app .management-group h2{letter-spacing:1px}
+.app .management-profile-icon,.app .entry-icon{border-radius:14px}
+.app .management-item{min-height:66px}
+.app .detail-panel h3{font-weight:750;letter-spacing:-.15px}
+.app .message-preview{border-radius:14px}
+.app nav{box-shadow:var(--premium-nav-shadow);background:var(--nav);border-top:1px solid var(--line)}
+.app nav button{min-height:44px;gap:5px;font-weight:550;transition:color 150ms ease}
+.app nav button span{border-radius:12px;transition:background-color 160ms ease,transform 180ms var(--premium-ease)}
+.app nav button.active:not(.new) span{background:var(--premium-glow);transform:translateY(-1px)}
+.app nav .active{font-weight:750}
+.app nav .new span{border-radius:15px;box-shadow:0 5px 14px #00000030,inset 0 1px 0 #ffffff30;transition:transform 150ms var(--premium-ease),box-shadow 150ms ease}
+.app nav button:active span{transform:scale(.94)}
+:root[data-theme=black-red-white] .app nav button.active:not(.new) span{background:#d9213815}
+.app .overlay{animation:premium-overlay-in 160ms ease both}
+.app .sheet{border-radius:24px 24px 0 0;box-shadow:0 -14px 60px #00000040;animation:premium-sheet-in 240ms var(--premium-ease) both}
+@keyframes premium-overlay-in{from{background-color:#0000}to{background-color:#0009}}
+@keyframes premium-sheet-in{from{opacity:.65;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.auth-screen{background:radial-gradient(ellipse at 50% 18%,#32171d,#111114 62%);animation:premium-card-in 260ms var(--premium-ease) both}
+.auth-screen>img{filter:drop-shadow(0 7px 18px #d9213820)}
+.auth-screen input{border-radius:13px}
+@media(max-width:360px){.app .hero{border-radius:18px}.app .metric,.app .dash-kpis>div,.app .detail-panel,.app .yard-card,.app .management-panel,.app .cash-chart{border-radius:14px}.app .management-item{min-height:60px}.app .brand-caption b{letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){.app .premium-page,.app .metric,.app .dash-kpis>div,.app .overlay,.app .sheet,.auth-screen{animation:none!important}.app button,.app .cash-bar-track i,.app .dash-rank-track i,.app .search,.app .smart-register-card{transition:none!important}.app button:active,.app nav button:active span,.app nav button.active:not(.new) span{transform:none!important}}
