@@ -27,3 +27,17 @@ const notifyVehicle={...base,model:'ECOSPORT',plate:'DZI-2556',client:'Gustavo',
 const received=receivedMessage(notifyVehicle);assert.ok(received.startsWith('Olá, Gustavo!'));assert.ok(received.includes('ECOSPORT, placa DZI-2556'));assert.ok(received.includes('Serviços programados:\n• Higienização interna\n• Lavagem técnica'));assert.ok(received.includes('avisar que o veículo está pronto para retirada'));assert.equal(statusMessage(notifyVehicle),received);
 const finished={...notifyVehicle,status:2};const readyText=readyMessage(finished,'Empresa teste');assert.ok(readyText.includes('está pronto para retirada na Empresa teste'));assert.ok(readyText.includes('Serviços realizados:\n• Higienização interna\n• Lavagem técnica'));assert.ok(readyText.includes('horário previsto para retirada'));assert.equal(statusMessage(finished,'Empresa teste'),readyText);
 assert.equal(serviceLines(base),'• Lavagem');assert.ok(receivedMessage({...base,client:undefined},'').startsWith('Olá!'));assert.ok(receivedMessage(base,'').endsWith('Aroeira Estética Automotiva'));assert.equal(messageActionLabel(0),'Avisar recebimento');assert.equal(messageActionLabel(2),'Avisar retirada');assert.equal(new URL(whatsappUrl(finished.phone,readyText)).searchParams.get('text'),readyText);assert.equal(whatsappUrl('123',readyText),null);assert.ok(!readyText.includes('R$'));console.log('Customer reception and pickup message checks passed.');
+
+const {searchCustomers,customerVehicles}=await moduleFrom('src/entry-model.ts');
+const testCustomers=[{id:'a',name:'João da Silva',phone:'(11) 98765-4321',active:true},{id:'b',name:'João Santos',phone:'11912345678',active:true},{id:'c',name:'Maria',phone:null,active:true},{id:'d',name:'João Inativo',phone:null,active:false}];
+const testCars=[{id:'car-a',customer_id:'a',model:'EcoSport',plate:'TST-1A23',plate_key:'TST1A23',active:true},{id:'car-b',customer_id:'b',model:'Uno',plate:'TST-2B34',plate_key:'TST2B34',active:true},{id:'car-c',customer_id:'a',model:'Civic',plate:'TST-3C45',plate_key:'TST3C45',active:false}];
+assert.equal(searchCustomers(testCustomers,testCars,'joao').length,2);
+assert.equal(searchCustomers(testCustomers,testCars,'  SILVA joao ')[0].id,'a');
+assert.equal(searchCustomers(testCustomers,testCars,'987654321')[0].id,'a');
+assert.equal(searchCustomers(testCustomers,testCars,'TST1A23')[0].id,'a');
+assert.equal(searchCustomers(testCustomers,testCars,'EcoSport')[0].id,'a');
+assert.equal(searchCustomers(testCustomers,testCars,'Civic').length,0);
+assert.equal(searchCustomers(testCustomers,testCars,'inexistente').length,0);
+assert.equal(searchCustomers(testCustomers,testCars,'').length,3);
+assert.deepEqual(customerVehicles(testCustomers[0],testCars).map(v=>v.id),['car-a']);
+console.log('Direct customer search and linked vehicle checks passed.');
