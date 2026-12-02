@@ -11,8 +11,8 @@
 .app h1{font-weight:800;letter-spacing:-1px;line-height:1.17}
 .app .sub{line-height:1.5}
 .app .section-title{font-weight:750;letter-spacing:-.2px}
-.app .premium-page{min-width:0;animation:premium-page-in 240ms var(--premium-ease) both}
-@keyframes premium-page-in{from{opacity:.55;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.app .premium-page{min-width:0;animation:premium-page-in 200ms var(--premium-ease)}
+@keyframes premium-page-in{from{opacity:.65}to{opacity:1}}
 .app .hero{isolation:isolate;position:relative;overflow:hidden;border-radius:22px;background:linear-gradient(128deg,var(--hero-a) 0%,var(--hero-b) 100%);border:1px solid #ffffff1a;box-shadow:0 12px 30px #00000025,inset 0 1px 0 #ffffff26}
 .app .hero> :not(.premium-orbits){position:relative;z-index:1}
 .app .hero .hero-top span{letter-spacing:1.2px;font-size:10px}
@@ -28,7 +28,7 @@
 .app .metric,.app .dash-kpis>div,.app .cash-totals>button{background:var(--panel);min-width:0}
 .app .metric-icon,.app .management-icon,.app .car,.app .dash-heading-icon{border-radius:12px;box-shadow:inset 0 1px 0 #ffffff0b}
 .app .metric strong,.app .dash-kpis b,.app .cash-totals b,.app .dash-delivered b,.app .cash-chart-value b{font-variant-numeric:tabular-nums;letter-spacing:-.55px}
-.app .metric,.app .dash-kpis>div{animation:premium-card-in 280ms var(--premium-ease) both}
+.app .metric,.app .dash-kpis>div{animation:premium-card-in 280ms var(--premium-ease) backwards}
 .app .metric:nth-child(2),.app .dash-kpis>div:nth-child(2){animation-delay:25ms}
 .app .metric:nth-child(3),.app .dash-kpis>div:nth-child(3){animation-delay:50ms}
 .app .metric:nth-child(4),.app .dash-kpis>div:nth-child(4){animation-delay:75ms}
