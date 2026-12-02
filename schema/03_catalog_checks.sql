@@ -1,0 +1,35 @@
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
+set local role authenticated;
+do $$declare s jsonb;r jsonb;sid uuid;oid text:='cycle3-'||gen_random_uuid()::text;f jsonb; ids jsonb; before_count bigint;begin
+ s:=public.aroeira_catalog_command(null,null,'{"name":"Lavagem teste","default_cents":15000,"active":true}');sid:=(s->>'id')::uuid;
+ begin perform public.aroeira_catalog_command(sid,1,'{"name":"Teste","default_cents":-1,"active":true}');raise exception 'negative price accepted';exception when check_violation then null;end;
+ begin perform public.aroeira_catalog_command(sid,999,'{"name":"Teste","default_cents":100,"active":true}');raise exception 'stale accepted';exception when serialization_failure then null;end;
+ f:='{"plate":"TST-7Z97","model":"Teste","client":"Cliente teste ciclo 3","phone":"11999999999","items":[{"name":"Lavagem teste","cents":12000},{"name":"Extra manual","cents":5000}]}';
+ ids:=jsonb_build_array(sid,null);
+ r:=public.aroeira_smart_order_command(oid,'create',null,f,null,null,null,null,true,ids);
+ if r->>'customer_id' is null or r->>'vehicle_id' is null or (r->'payload'->>'cents')::int<>17000 or jsonb_array_length(r->'order_service_catalog_links')<>1 then raise exception 'smart order failed';end if;
+ select count(*) into before_count from public.customers;
+ begin perform public.aroeira_smart_order_command(oid||'-dup','create',null,f,null,null,null,null,true,ids);raise exception 'duplicate accepted';exception when unique_violation then null;end;
+ if (select count(*) from public.customers)<>before_count then raise exception 'partial registry write';end if;
+ s:=public.aroeira_catalog_command(sid,1,'{"name":"Lavagem renomeada","default_cents":20000,"active":false}');
+ if not exists(select 1 from public.service_orders where id=oid and payload->>'cents'='17000' and payload->'items'->0->>'name'='Lavagem teste') then raise exception 'snapshot changed';end if;
+ begin perform public.aroeira_smart_order_command(oid||'-inactive','create',null,f||'{"plate":"TST-7Z96"}',null,null,null,null,false,ids);raise exception 'inactive accepted';exception when check_violation then null;end;
+ r:=public.aroeira_smart_order_command(oid,'edit',(r->>'revision')::bigint,f,null,null,null,null,false,ids);
+ if jsonb_array_length(r->'order_service_catalog_links')<>1 then raise exception 'historic link lost';end if;
+ for i in 1..3 loop r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);end loop;
+ if (r->'payload'->>'status')::int<>3 or (r->'payload'->>'cents')::int<>17000 or jsonb_array_length(r->'order_service_catalog_links')<>1 then raise exception 'delivery failed';end if;
+ if has_table_privilege('authenticated','public.service_catalog','INSERT,UPDATE,DELETE') or has_function_privilege('anon','public.aroeira_catalog_command(uuid,bigint,jsonb)','execute') or has_function_privilege('anon','public.aroeira_smart_order_command(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb)','execute') then raise exception 'unsafe grant';end if;
+ perform set_config('aroeira.c3_service',sid::text,true);
+end$$;
+reset role;
+do $$begin if (select count(*) from aroeira_private.registry_audit where entity='service' and record_id=current_setting('aroeira.c3_service')::uuid)<>2 then raise exception 'audit missing';end if;end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000099","role":"authenticated","is_anonymous":false}',true);
+set local role authenticated;
+do $$begin
+ if exists(select 1 from public.service_catalog where id=current_setting('aroeira.c3_service')::uuid) then raise exception 'unauthorized read';end if;
+ begin perform public.aroeira_catalog_command(null,null,'{"name":"Teste","default_cents":0,"active":true}');raise exception 'unauthorized write';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+select 'cycle 3 checks passed' as result;
