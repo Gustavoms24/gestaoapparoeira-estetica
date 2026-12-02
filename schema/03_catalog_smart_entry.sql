@@ -76,8 +76,8 @@ begin
  r:=aroeira_private.linked_order_command(p_id,p_action,p_revision,p_fields,new_v,new_v_rev);
  if p_action='create' and new_c is not null then
   if r->>'customer_id' is not null and (r->>'customer_id')::uuid<>new_c then raise exception 'Cliente divergente do veículo' using errcode='23514';end if;
-  update public.service_orders set customer_id=new_c where owner_id=actor and id=p_id;
-  r:=r||jsonb_build_object('customer_id',new_c);
+  update public.service_orders set customer_id=new_c where owner_id=actor and id=p_id and customer_id is distinct from new_c;
+  r:=r|| (select jsonb_build_object('customer_id',customer_id,'revision',revision) from public.service_orders where owner_id=actor and id=p_id);
  end if;
  if p_action in ('create','edit') then
   delete from public.order_service_catalog_links where owner_id=actor and order_id=p_id;
