@@ -2,7 +2,8 @@
   "git": {
     "deploymentEnabled": {
       "design-refinement": false,
-      "security-hardening": false
+      "security-hardening": false,
+      "master-release-check": false
     }
   },
   "headers": [
@@ -35,5 +36,6 @@
         }
       ]
     }
-  ]
+  ],
+  "installCommand": "npm ci --no-audit --no-fund"
 }

@@ -1,9 +1,8 @@
-// Build-time diagnostics. Only dependency metadata, never credentials or application data.
-import {readFileSync,existsSync} from 'node:fs';
-import {spawnSync} from 'node:child_process';
-if(!existsSync('package-lock.json')||JSON.parse(readFileSync('package-lock.json','utf8')).packages?.['']?.dependencies?.['@supabase/supabase-js']!==JSON.parse(readFileSync('package.json','utf8')).dependencies['@supabase/supabase-js']){const r=spawnSync('npm',['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund'],{stdio:'inherit',timeout:60000});if(r.status!==0)throw Error('Lockfile generation failed')}
-const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
-for(const v of Object.values(lock.packages??{})){if(v.resolved&&!/^https:\/\/registry\.npmjs\.org\/[A-Za-z0-9@%._+\/-]+$/.test(v.resolved))throw Error('Unexpected registry in lockfile');if(v.link)throw Error('Unexpected local link')}
-const serialized=JSON.stringify(lock);const chunks=serialized.match(/.{1,1600}/gs)??[];console.log('LOCK_COUNT '+chunks.length);chunks.forEach((s,i)=>console.log('LOCK_PART '+i+' '+s));
-const result=spawnSync('npm',['audit','--json'],{encoding:'utf8',timeout:60000,maxBuffer:4*1024*1024});
-try{const a=JSON.parse(result.stdout??'');if(a.metadata?.vulnerabilities){console.log('AUDIT_SUMMARY '+JSON.stringify(a.metadata.vulnerabilities));console.log('AUDIT_FINDINGS '+JSON.stringify(Object.entries(a.vulnerabilities??{}).map(([name,v])=>({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via?.map(x=>typeof x==='string'?x:{title:x.title,url:x.url,range:x.range})}))))}else console.log('AUDIT_UNAVAILABLE '+(result.status??'timeout'))}catch{console.log('AUDIT_UNAVAILABLE '+(result.status??'timeout'))}
+// Run explicitly with npm run audit:dependencies. No environment values or personal data are logged.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const pkg=JSON.parse(readFileSync('package.json','utf8')),lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+assert.equal(lock.lockfileVersion,3);assert.equal(lock.version,pkg.version);
+for(const [name,version] of Object.entries({...pkg.dependencies,...pkg.devDependencies})){assert.equal(lock.packages['node_modules/'+name]?.version,version)}
+for(const p of Object.values(lock.packages)){assert.ok(!p.link);if(p.resolved)assert.ok(p.resolved.startsWith('https://registry.npmjs.org/'))}
+console.log('Lockfile and exact package pins verified.');

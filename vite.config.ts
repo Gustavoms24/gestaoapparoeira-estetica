@@ -8,5 +8,5 @@ export default defineConfig(({command,mode})=>{
   if(!/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.VITE_SUPABASE_PUBLISHABLE_KEY??''))throw new Error('O build exige uma chave pública do Supabase; chaves administrativas são proibidas.');
  }
  // Vercel may inject VITE_VERCEL_* variables; exclude these from the browser bundle.
- return {envPrefix:[...names],build:{sourcemap:false}};
+ return {envPrefix:[...names],build:{sourcemap:false,rollupOptions:{output:{manualChunks(id){if(id.includes('/node_modules/@supabase/'))return 'supabase';if(/\/node_modules\/(react|react-dom|scheduler)\//.test(id))return 'react-vendor';}}}}};
 });
