@@ -10,3 +10,5 @@ x=cashSummary(records,now,'Semana','','');assert.equal(x.records.reduce((n,r)=>n
 x=cashSummary(records,now,'Personalizado','2026-11-30','2026-12-01');assert.equal(x.records.length,2);
 assert.equal(cashSummary(records,now,'Personalizado','2026-02-30','2026-12-01').valid,false);assert.equal(cashSummary(records,now,'Personalizado','2026-12-02','2026-12-01').records.length,0);
 console.log('Operational checks passed: lifecycle, frozen timers, Sao Paulo date boundaries, delivery totals, deduplication and invalid ranges.');
+
+const {statusMessage,brazilPhone,whatsappUrl}=await moduleFrom('src/messages.ts');assert.equal(brazilPhone('(11) 99999-9999'),'5511999999999');assert.equal(brazilPhone('123'),null);assert.equal(whatsappUrl(undefined,'Teste'),null);assert.ok(statusMessage(c,'Empresa teste').includes('foi entregue'));assert.ok(statusMessage(b).includes('pronto para retirada'));assert.ok(whatsappUrl('11999999999','Olá & teste').includes(encodeURIComponent('Olá & teste')));console.log('WhatsApp draft checks passed.');
