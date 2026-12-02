@@ -1,0 +1,23 @@
+/* First paint and React startup use the same shell. No inline scripts or styles. */
+html,body{margin:0;min-height:100%;background:#111114}
+.boot-screen{box-sizing:border-box;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;width:100%;max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:max(24px,env(safe-area-inset-top,0px)) max(24px,env(safe-area-inset-right,0px)) max(64px,calc(env(safe-area-inset-bottom,0px) + 40px)) max(24px,env(safe-area-inset-left,0px));overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#29191d 0%,#171416 40%,#111114 72%);color:#f5f5f6;font-family:Inter,system-ui,-apple-system,sans-serif;text-align:center}
+.boot-content{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;max-width:340px}
+.boot-logo-wrap{position:relative;display:grid;place-items:center;width:132px;height:132px;margin-bottom:22px}
+.boot-logo-wrap::before{content:"";position:absolute;inset:0;border:1px solid #3b252b;border-top:2px solid #e3263e;border-radius:50%;animation:aroeira-boot-spin 1.65s linear infinite}
+.boot-logo-wrap::after{content:"";position:absolute;inset:11px;border-radius:50%;box-shadow:0 0 28px #d9213822;pointer-events:none}
+.boot-logo{position:relative;z-index:1;width:108px;height:108px;object-fit:contain;border-radius:24px}
+.boot-brand strong{display:block;font-size:27px;font-weight:850;letter-spacing:4px;line-height:1.2;color:#fff}
+.boot-brand span{display:block;font-size:10px;letter-spacing:2.9px;font-weight:650;color:#c5bfc2;margin-top:9px}
+.boot-progress{width:132px;height:3px;margin-top:32px;overflow:hidden;background:#37272c;border-radius:5px}
+.boot-progress span{display:block;width:44%;height:100%;background:#e3263e;border-radius:5px;animation:aroeira-boot-flow 1.45s ease-in-out infinite}
+.boot-status,.boot-error{margin:15px 0 0;font-size:13px;line-height:1.6;color:#b8b3b7}
+.boot-error{margin-top:27px;color:#f3c6cb;max-width:290px;overflow-wrap:anywhere}
+.boot-actions{width:100%;margin-top:18px;display:grid;gap:10px}
+.boot-retry,.boot-exit{width:100%;min-height:44px;border:0;border-radius:12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.boot-retry{background:#d92138;color:#fff}
+.boot-exit{background:transparent;color:#c5bfc2}
+.boot-still::before{animation:none;border-color:#4b3037}
+.boot-footer{position:absolute;bottom:max(22px,calc(env(safe-area-inset-bottom,0px) + 14px));left:0;right:0;color:#868187;font-size:9px;letter-spacing:2px;font-weight:600}
+@keyframes aroeira-boot-spin{to{transform:rotate(360deg)}}
+@keyframes aroeira-boot-flow{0%{transform:translateX(-100%)}100%{transform:translateX(230%)}}
+@media(prefers-reduced-motion:reduce){.boot-logo-wrap::before,.boot-progress span{animation:none}.boot-progress span{width:100%}}

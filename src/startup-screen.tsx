@@ -1,0 +1,4 @@
+import React from 'react';
+export function StartupScreen({message='Preparando seu ambiente',error,onRetry,onExit}:{message?:string;error?:string;onRetry?:()=>void;onExit?:()=>void}){
+ return <section className="boot-screen" aria-busy={!error}><div className="boot-content"><div className={'boot-logo-wrap'+(error?' boot-still':'')}><img className="boot-logo" src="/icons/aroeira-192-v1.png" alt="Aroeira"/></div><div className="boot-brand"><strong>AROEIRA</strong><span>GESTÃO AUTOMOTIVA</span></div>{error?<><p className="boot-error" role="alert">{error}</p><div className="boot-actions">{onRetry&&<button className="boot-retry" type="button" onClick={onRetry}>Tentar novamente</button>}{onExit&&<button className="boot-exit" type="button" onClick={onExit}>Sair</button>}</div></>:<><div className="boot-progress" aria-hidden="true"><span/></div><p className="boot-status" role="status">{message}…</p></>}</div><div className="boot-footer">AROEIRA GESTÃO</div></section>
+}
