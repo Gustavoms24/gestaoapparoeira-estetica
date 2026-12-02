@@ -1,6 +1,6 @@
 {
   "name": "gestaoapparoeira-estetica",
-  "version": "0.2.0-alpha",
+  "version": "0.2.1-alpha",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
     "test:operations": "node tests/operations.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
     "predev": "npm run icons:generate",
-    "prebuild": "npm run icons:generate"
+    "prebuild": "npm run icons:generate",
+    "audit:dependencies": "npm audit --audit-level=high"
   },
   "dependencies": {
     "react": "19.1.0",

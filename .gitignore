@@ -12,3 +12,11 @@ dist/
 
 # Generated from src/logo-aroeira.webp on dev/build
 /public/icons/
+
+# Never commit database exports or local credentials
+/backups/
+*.dump
+*.backup
+*.pgpass
+*.sql.gz
+.env*.local
