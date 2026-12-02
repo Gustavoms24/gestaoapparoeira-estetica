@@ -74,6 +74,8 @@ begin
  perform aroeira_private.enforce_write_budget();
  if p_register is null or (p_action is distinct from 'create' and (p_register or p_customer_id is not null or p_customer_revision is not null)) or (p_customer_id is null)<>(p_customer_revision is null) or (p_register and p_vehicle_id is not null) then raise exception 'Vínculo inválido' using errcode='23514';end if;
  if p_action in ('create','edit') then
+  if jsonb_typeof(p_fields->'plate') is distinct from 'string' or upper(btrim(p_fields->>'plate')) !~ '^[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}$' then raise exception 'Placa inválida' using errcode='23514';end if;
+  p_fields:=jsonb_set(p_fields,'{plate}',to_jsonb(upper(btrim(p_fields->>'plate'))));
   if jsonb_typeof(p_catalog_ids) is distinct from 'array' or jsonb_typeof(p_fields->'items') is distinct from 'array' then raise exception 'Serviços inválidos' using errcode='23514';end if;
   if jsonb_array_length(p_catalog_ids)<>jsonb_array_length(p_fields->'items') or jsonb_array_length(p_catalog_ids) not between 1 and 50 then raise exception 'Serviços inválidos' using errcode='23514';end if;
   if p_action='edit' then
@@ -98,7 +100,7 @@ begin
     if not(s.active and s.name=name_snapshot) then
      -- A historical line may be retained/reordered and repriced, but not duplicated.
      select count(*) into previous_count from public.order_service_catalog_links l where l.owner_id=actor and l.order_id=p_id and l.service_id=sid and old_order.payload->'items'->l.line_position->>'name'=name_snapshot;
-     select count(*) into matched_count from jsonb_array_elements(p_catalog_ids) with ordinality as x(value,pos) where pos<=n+1 and value=to_jsonb(sid::text) and btrim(p_fields->'items'->((pos-1)::int)->>'name')=name_snapshot;
+     select count(*)+1 into matched_count from generate_subscripts(ids,1) as j where ids[j]=sid and btrim(p_fields->'items'->(j-1)->>'name')=name_snapshot;
      if p_action<>'edit' or previous_count<matched_count then raise exception 'Serviço inativo ou alterado' using errcode='23514';end if;
     end if;
    end if;

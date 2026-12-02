@@ -12,7 +12,9 @@ do $$declare s jsonb;r jsonb;sid uuid;oid text:='master-c1-'||gen_random_uuid():
  begin perform public.aroeira_smart_order_command(oid,'edit',rev,f||'{"client":"Outro cliente"}',null,null,null,null,false,ids);raise exception 'linked customer change accepted';exception when check_violation then null;end;
  s:=public.aroeira_catalog_command(sid,1,'{"name":"Lavagem atual","default_cents":20000,"active":false}');
  begin perform public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(f,'{items}',(f->'items')||(f->'items')),null,null,null,null,false,jsonb_build_array(sid,sid));raise exception 'historic duplication accepted';exception when check_violation then null;end;
- r:=public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(f,'{items,0,cents}','14000'),null,null,null,null,false,ids);
+ begin perform public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(f,'{items}',(f->'items')||(f->'items')),null,null,null,null,false,jsonb_build_array(sid,upper(replace(sid::text,'-',''))));raise exception 'alternate uuid duplication accepted';exception when check_violation then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'edit',rev,f||'{"plate":"TST.6X91"}',null,null,null,null,false,ids);raise exception 'invalid plate format accepted';exception when check_violation then null;end;
+ r:=public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(f||'{"plate":"tst6x91"}','{items,0,cents}','14000'),null,null,null,null,false,ids);
  if jsonb_array_length(r->'order_service_catalog_links')<>1 or r->>'customer_id' is null or r->>'vehicle_id' is null or (r->'payload'->>'cents')::int<>14000 then raise exception 'preservation failed';end if;
  rev:=(r->>'revision')::bigint;
  r:=public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(f,'{items,0,cents}','14000'),null,null,null,null,false,'[null]');
