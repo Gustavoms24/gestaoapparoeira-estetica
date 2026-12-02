@@ -19,8 +19,9 @@ for(const [name,size,scale] of variants){
  const inner=Math.floor(size*scale);
  const logo=await sharp(source).resize(inner,inner,{fit:'contain',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();
  const target=fileURLToPath(new URL(name,dir));
- await sharp({create:{width:size,height:size,channels:3,background:bg}})
-  .composite([{input:logo,gravity:'centre'}]).flatten({background:bg}).png().toFile(target);
+ const composited=await sharp({create:{width:size,height:size,channels:3,background:bg}})
+  .composite([{input:logo,gravity:'centre'}]).png().toBuffer();
+ await sharp(composited).flatten({background:bg}).removeAlpha().png({palette:false}).toFile(target);
  const meta=await sharp(target).metadata();
  assert.equal(meta.format,'png');assert.equal(meta.width,size);assert.equal(meta.height,size);assert.equal(meta.hasAlpha,false);
  console.log('Aroeira icon verified: '+name+' ('+size+'x'+size+')');
