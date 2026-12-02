@@ -1,5 +1,5 @@
 import {createClient,type Session} from '@supabase/supabase-js';
-import type {Vehicle} from './data';
+import type {Vehicle} from './data';import type{SyncDomain}from'./sync-model';
 const env= (import.meta as ImportMeta & {env:Record<string,string|undefined>}).env;
 const url=env.VITE_SUPABASE_URL;
 const key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -8,6 +8,7 @@ const validUrl=typeof url==='string'&&/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.t
 export const cloud=validUrl&&key?.startsWith('sb_publishable_')?createClient(url!,key):null;
 function safeError(error:{code?:string;details?:string}){if(error.code==='P0001')return Error('Limite de operações atingido. Tente novamente em um minuto.');if(error.code==='40001')return Error('Este registro foi alterado em outro dispositivo. Atualize e tente novamente.');if(error.code==='23505')return Error('Já existe uma ordem ativa para esta placa.');if(error.code==='23514'&&error.details==='linked_identity')return Error('A placa ou o cliente está vinculado à ordem. A identificação não pode ser alterada diretamente.');if(error.code==='23514')return Error('Dados ou operação inválidos. Confira a ordem.');if(error.code==='42501'||error.code==='PGRST301')return Error('Acesso não autorizado. Entre novamente.');return Error('Não foi possível concluir a operação. Tente novamente.')}
 export class AccessDeniedError extends Error{}
+export async function loadSyncVersion(domain:SyncDomain):Promise<string>{if(!cloud)throw Error('Conexão não configurada.');const {data,error}=await cloud.rpc('aroeira_sync_version',{p_domain:domain});if(error){if(error.code==='42501'||error.code==='PGRST301')throw new AccessDeniedError('Esta conta não possui autorização para usar o aplicativo.');throw safeError(error)}if(typeof data!=='string'||!/^\d+$/.test(data))throw Error('Não foi possível confirmar a sincronização.');return data}
 export type Row={id:string;payload:Vehicle;revision:number;customer_id?:string|null;vehicle_id?:string|null;order_service_catalog_links?:{line_position:number;service_id:string}[]};
 const unpack=(r:Row):Row=>({...r,payload:{...r.payload,customerId:r.customer_id??undefined,vehicleId:r.vehicle_id??undefined,catalogIds:(r.payload.items??[{name:r.payload.service,cents:r.payload.cents}]).map((_,i)=>r.order_service_catalog_links?.find(l=>l.line_position===i)?.service_id??null)}});
 export async function loadOrders():Promise<Row[]> {

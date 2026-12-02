@@ -75,3 +75,6 @@ img,video{max-width:100%}
  .cash-dates{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:300px){.form-grid,.metrics,.dash-kpis,.cash-totals{grid-template-columns:minmax(0,1fr)}.brand-caption b{font-size:17px}.brand-caption small{letter-spacing:0}.sheet .service-input{grid-template-columns:minmax(0,1fr) 72px 24px}}
+
+/* Master review: protected identification and explicit sync feedback */
+.smart-entry input[readonly]{background:var(--soft);color:var(--muted)}.registry-linked .outline-action,.registry-error .outline-action{margin-top:6px;font-size:12px}.smart-entry .sub button{font-size:inherit;text-decoration:underline;color:var(--red)}
