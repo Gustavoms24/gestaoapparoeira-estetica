@@ -78,3 +78,24 @@ img,video{max-width:100%}
 
 /* Master review: protected identification and explicit sync feedback */
 .smart-entry input[readonly]{background:var(--soft);color:var(--muted)}.registry-linked .outline-action,.registry-error .outline-action{margin-top:6px;font-size:12px}.smart-entry .sub button{font-size:inherit;text-decoration:underline;color:var(--red)}
+
+/* Customer registry choice and explicit WhatsApp notifications. */
+.sheet label.smart-register-card{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:12px;margin:14px 0 18px;padding:14px 13px;border:1px solid var(--line);border-radius:13px;background:var(--panel);cursor:pointer;text-align:left;transition:border-color .16s ease,background .16s ease;min-height:68px}
+.sheet label.smart-register-card.is-selected{border-color:var(--red);background:var(--soft)}
+.sheet .smart-register-card input.smart-register-checkbox{appearance:auto;-webkit-appearance:auto;display:block;width:20px;height:20px;min-width:20px;padding:0;margin:1px 0 0;border:0;border-radius:4px;accent-color:var(--red);cursor:pointer}
+.smart-register-copy{min-width:0;display:flex;flex-direction:column;gap:5px}
+.smart-register-copy strong{display:block;font-size:13px;line-height:1.45;color:var(--text);font-weight:700;overflow-wrap:anywhere}
+.smart-register-copy small{display:block;font-size:12px;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.customer-notification{margin-top:14px;min-width:0}
+.customer-whatsapp-action,.yard-notify{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-width:0;border:1px solid #25a66a;border-radius:11px;background:#1d8c5215;padding:11px 12px;color:var(--text);min-height:46px;transition:background .16s ease}
+.customer-whatsapp-action>svg,.yard-notify>svg{color:#1e9b62;flex-shrink:0}
+.customer-whatsapp-action>span,.yard-notify>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.customer-whatsapp-action strong{display:block;font-size:14px;line-height:1.4;font-weight:750}
+.customer-whatsapp-action small{margin-top:3px;line-height:1.45}
+.yard-notify{margin-top:9px;font-size:12px;font-weight:700}
+.yard-notify small{text-align:right;max-width:42%;line-height:1.35}
+.customer-whatsapp-action:disabled,.yard-notify:disabled{opacity:.55;cursor:not-allowed;border-color:var(--line)}
+.notification-preview-toggle{display:block;width:100%;padding:12px 4px 2px;min-height:44px;font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.notification-help{margin:8px 0 0!important;line-height:1.5}
+.message-preview p{color:var(--text);font-size:13px;line-height:1.65}
+@media(max-width:360px){.sheet label.smart-register-card{gap:9px;padding:12px 10px}.smart-register-copy strong{font-size:12px}.smart-register-copy small{font-size:11px}.yard-notify{gap:8px;padding:10px}}
