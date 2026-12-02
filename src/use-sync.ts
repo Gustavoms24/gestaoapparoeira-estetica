@@ -10,6 +10,6 @@ export function useSyncedData<T>(domain:SyncDomain,loader:()=>Promise<T>,paused=
  },[domain]);
  const replace=useCallback((value:T)=>{epoch.current++;current.current=null;setData(value);setLoading(false);setError('')},[]);
  useEffect(()=>{active.current=true;return()=>{active.current=false;epoch.current++}},[]);
- useEffect(()=>{if(paused)return;void refresh(true);const sync=()=>{void refresh()};const t=window.setInterval(sync,interval);window.addEventListener('focus',sync);window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);return()=>{clearInterval(t);window.removeEventListener('focus',sync);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync)}},[paused,refresh,interval]);
+ useEffect(()=>{if(paused)return;void refresh();const sync=()=>{void refresh()};const t=window.setInterval(sync,interval);window.addEventListener('focus',sync);window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);return()=>{clearInterval(t);window.removeEventListener('focus',sync);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync)}},[paused,refresh,interval]);
  return {data,loading,error,refresh,replace};
 }
