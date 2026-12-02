@@ -10,10 +10,10 @@ do $$declare c jsonb; v jsonb; o jsonb; cid uuid; vid uuid; oid text:='cycle2-te
  v:=public.aroeira_registry_command('vehicle',vid,1,jsonb_build_object('plate','TST9Z98','model','Teste atualizado','customer_id',cid));
  if (v->>'revision')::int<>2 then raise exception 'revision failed';end if;
  fields:='{"model":"Teste atualizado","plate":"TST-9Z98","client":"Teste ciclo 2","items":[{"name":"Teste","cents":10000}]}';
- begin perform public.aroeira_linked_order_command(oid,'create',null,fields,vid,1);raise exception 'stale vehicle accepted';exception when serialization_failure then null;end;
- o:=public.aroeira_linked_order_command(oid,'create',null,fields,vid,2);
+ begin perform public.aroeira_smart_order_command(oid,'create',null,fields,vid,1,null,null,false,'[null]');raise exception 'stale vehicle accepted';exception when serialization_failure then null;end;
+ o:=public.aroeira_smart_order_command(oid,'create',null,fields,vid,2,null,null,false,'[null]');
  if (o->>'vehicle_id')::uuid is distinct from vid or (o->>'customer_id')::uuid is distinct from cid then raise exception 'order links failed';end if;
- o:=public.aroeira_linked_order_command(oid,'advance',(o->>'revision')::bigint,'{}',null,null);
+ o:=public.aroeira_smart_order_command(oid,'advance',(o->>'revision')::bigint,'{}',null,null,null,null,false,null);
  if (o->>'customer_id')::uuid is distinct from cid then raise exception 'link lost';end if;
  c:=public.aroeira_registry_command('customer',cid,1,'{"name":"Nome alterado"}');
  if not exists(select 1 from public.service_orders where id=oid and payload->>'client'='Teste ciclo 2' and customer_id=cid) then raise exception 'history changed';end if;

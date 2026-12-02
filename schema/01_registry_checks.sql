@@ -9,7 +9,7 @@ do $$declare c uuid;v uuid;s uuid;actor uuid:=auth.uid(); o text:='registry-test
  begin insert into public.registered_vehicles(owner_id,customer_id,plate,model) values(actor,c,'ZZZ9Z99','Teste');raise exception 'duplicate plate accepted';exception when unique_violation then null;end;
  begin insert into public.registered_vehicles(owner_id,customer_id,plate,model) values(actor,gen_random_uuid(),'ZZZ9Z98','Teste');raise exception 'invalid customer accepted';exception when foreign_key_violation then null;end;
  begin insert into public.service_catalog(owner_id,name,default_cents) values(actor,'Teste',-1);raise exception 'negative catalog price accepted';exception when check_violation then null;end;
- perform public.aroeira_order_command(o,'create',null,'{"model":"Teste","plate":"ZZZ-9Z99","client":"Teste reversível","items":[{"name":"Teste","cents":12345}]}'::jsonb);
+ perform public.aroeira_smart_order_command(o,'create',null,'{"model":"Teste","plate":"ZZZ-9Z99","client":"Teste reversível","items":[{"name":"Teste","cents":12345}]}'::jsonb,null,null,null,null,false,'[null]');
  update public.service_orders set customer_id=c,vehicle_id=v where owner_id=actor and id=o;
  insert into public.order_service_catalog_links(owner_id,order_id,line_position,service_id) values(actor,o,0,s);
  update public.service_catalog set default_cents=99999 where owner_id=actor and id=s;
