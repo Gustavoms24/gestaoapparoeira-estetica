@@ -46,3 +46,5 @@
 @keyframes operation-toast-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:360px){.app header{gap:6px}.app header .global-search-trigger,.app header .studio-theme-trigger{width:36px;height:40px}.app header .brand-caption b{font-size:17px}.app header .brand-caption small{font-size:7px;letter-spacing:.4px}.global-search-tabs button{font-size:11px}.history-mini-grid small{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.operation-toast{animation:none}.global-result{transition:none}}
+
+@media(max-width:300px){.app header .brand-caption small{display:none}.app header .official-logo{width:34px;height:34px}.app header .brand-caption b{font-size:15px}.app header .global-search-trigger,.app header .studio-theme-trigger{width:32px;height:36px}}
