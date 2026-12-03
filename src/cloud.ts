@@ -1,5 +1,5 @@
 import {createClient,type Session} from '@supabase/supabase-js';
-import type {Vehicle} from './data';import type{SyncDomain}from'./sync-model';
+import type {Vehicle} from './data';import{assertOnline}from'./connection-model';import type{SyncDomain}from'./sync-model';
 const env= (import.meta as ImportMeta & {env:Record<string,string|undefined>}).env;
 const url=env.VITE_SUPABASE_URL;
 const key=env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -20,7 +20,7 @@ export async function loadOrders(signal?:AbortSignal):Promise<Row[]> {
 }
 export async function saveOrder(v:Vehicle,previous:Row|undefined):Promise<Row>{
  if(!cloud)throw Error('Conexão não configurada.');
- const editable=(order:Vehicle)=>({model:order.model,plate:order.plate,client:order.client,phone:order.phone,color:order.color,due:order.due,notes:order.notes,items:order.items??[{name:order.service,cents:order.cents}]});
+ assertOnline();const editable=(order:Vehicle)=>({model:order.model,plate:order.plate,client:order.client,phone:order.phone,color:order.color,due:order.due,notes:order.notes,items:order.items??[{name:order.service,cents:order.cents}]});
  const old=previous?.payload;
  const oldPaid=old?.paid??0,newPaid=v.paid??0;
  let action:'create'|'edit'|'advance'|'receive',fields:Record<string,unknown>;
