@@ -1,0 +1,31 @@
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
+set local role authenticated;
+do $$declare o jsonb;o2 jsonb;d jsonb;d2 jsonb;f jsonb:='{"plate":"TST-9X81","model":"Veículo teste OS","client":"Cliente teste OS","color":"Preto","phone":"11999999999","due":1797000000000,"items":[{"name":"Lavagem técnica","cents":15000}]}';oid text:='doc-test-'||gen_random_uuid()::text;oid2 text:='doc-test-'||gen_random_uuid()::text;v text;n bigint;n2 bigint;begin
+ o:=public.aroeira_smart_order_command(oid,'create',null,f,null,null,null,null,false,'[null]');
+ o2:=public.aroeira_smart_order_command(oid2,'create',null,f||'{"plate":"TST-9X82"}',null,null,null,null,false,'[null]');
+ select sequence into n from public.order_numbers where order_id=oid;select sequence into n2 from public.order_numbers where order_id=oid2;
+ if n2<>n+1 or o->>'order_number' is null or o2->>'order_number'=o->>'order_number' then raise exception 'number allocation failed';end if;
+ v:=public.aroeira_sync_version('orders');
+ d:=public.aroeira_issue_order_document(oid,(o->>'revision')::bigint);
+ if d->>'version'<>'1' or d->'snapshot'->>'number'<>o->>'order_number' or d->'snapshot' ?| array['paid','due','phone','status','notes','delivery'] or d->'snapshot'->>'cents'<>'15000' or public.aroeira_sync_version('orders')=v then raise exception 'snapshot mismatch';end if;
+ if public.aroeira_issue_order_document(oid,(o->>'revision')::bigint)<>d then raise exception 'duplicate issue';end if;
+ o:=public.aroeira_smart_order_command(oid,'receive',(o->>'revision')::bigint,'{"amount":5000}',null,null,null,null,false,null);
+ if public.aroeira_issue_order_document(oid,(o->>'revision')::bigint)<>d then raise exception 'payment changed PDF';end if;
+ o:=public.aroeira_smart_order_command(oid,'edit',(o->>'revision')::bigint,f||'{"items":[{"name":"Lavagem técnica","cents":15000},{"name":"Extra","cents":5000}]}',null,null,null,null,false,'[null,null]');
+ begin perform public.aroeira_issue_order_document(oid,1);raise exception 'stale issue';exception when serialization_failure then null;end;
+ d2:=public.aroeira_issue_order_document(oid,(o->>'revision')::bigint);
+ if d2->>'version'<>'2' or d2->'snapshot'->>'cents'<>'20000' or (select snapshot from public.order_documents where order_id=oid and version=1)<>d->'snapshot' then raise exception 'version mismatch';end if;
+ if has_table_privilege('authenticated','public.order_documents','INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','public.order_numbers','INSERT,UPDATE,DELETE') or has_function_privilege('anon','public.aroeira_issue_order_document(text,bigint)','execute') then raise exception 'unsafe grants';end if;
+ perform set_config('aroeira.doc_test',oid,true);
+end$$;
+reset role;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000099","role":"authenticated","is_anonymous":false}',true);
+set local role authenticated;
+do $$begin
+ if exists(select 1 from public.order_documents where order_id=current_setting('aroeira.doc_test')) or exists(select 1 from public.order_numbers where order_id=current_setting('aroeira.doc_test')) then raise exception 'cross account leak';end if;
+ begin perform public.aroeira_issue_order_document(current_setting('aroeira.doc_test'),1);raise exception 'unauthorized issue';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+select 'order document checks passed' result;
