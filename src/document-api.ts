@@ -1,0 +1,8 @@
+import{cloud,AccessDeniedError}from'./cloud';import{assertOnline}from'./connection-model';import{validDocument,type OrderDocument}from'./document-model';
+export async function loadDocuments(id:string,signal?:AbortSignal):Promise<OrderDocument[]>{
+ if(!cloud)throw Error('Conexão não configurada.');const rows:OrderDocument[]=[];let cursor:number|undefined;
+ for(;;){let q=cloud.from('order_documents').select('order_id,version,issued_at,snapshot').eq('order_id',id).order('version',{ascending:false}).limit(100);if(cursor!==undefined)q=q.lt('version',cursor);const {data,error}=await(signal?q.abortSignal(signal):q);if(error){if(error.code==='42501'||error.code==='PGRST301')throw new AccessDeniedError('Acesso não autorizado.');throw Error('Não foi possível consultar os documentos.')}const batch=data as OrderDocument[];if(batch.some(d=>!validDocument(d)||d.order_id!==id))throw Error('Documento incompatível.');rows.push(...batch);if(batch.length<100)return rows;cursor=batch[batch.length-1].version}
+}
+export async function issueDocument(id:string,revision:number):Promise<OrderDocument>{
+ if(!cloud)throw Error('Conexão não configurada.');assertOnline();const {data,error}=await cloud.rpc('aroeira_issue_order_document',{p_id:id,p_revision:revision});if(error)throw Error(error.code==='40001'?'A ordem foi alterada. Atualize o aplicativo antes de emitir a OS.':error.code==='42501'?'Acesso não autorizado.':error.code==='P0001'?'Limite de operações atingido. Aguarde um minuto.':'Não foi possível confirmar a emissão. Atualize os documentos antes de tentar novamente.');if(!validDocument(data)||data.order_id!==id)throw Error('Não foi possível validar o documento emitido.');return data as OrderDocument;
+}

@@ -26,3 +26,6 @@ for(const [name,size,scale] of variants){
  assert.equal(meta.format,'png');assert.equal(meta.width,size);assert.equal(meta.height,size);assert.equal(meta.hasAlpha,false);
  console.log('Aroeira icon verified: '+name+' ('+size+'x'+size+')');
 }
+
+// Stable versioned RGB JPEG for the commercial PDF layout.
+const docLogo=fileURLToPath(new URL('aroeira-document-v1.jpg',dir));await sharp(source).resize(220,220,{fit:'contain',background:{r:0,g:0,b:0,alpha:0}}).extend({top:10,bottom:10,left:10,right:10,background:bg}).flatten({background:bg}).removeAlpha().jpeg({quality:88,chromaSubsampling:'4:4:4'}).toFile(docLogo);const dm=await sharp(docLogo).metadata();assert.equal(dm.width,240);assert.equal(dm.height,240);assert.equal(dm.channels,3);assert.equal(dm.format,'jpeg');console.log('Aroeira document logo verified.');
