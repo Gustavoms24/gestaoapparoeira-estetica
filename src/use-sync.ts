@@ -4,7 +4,7 @@ export function useSyncedData<T>(domain:SyncDomain,loader:(signal?:AbortSignal)=
  const current=useRef<{version:string;data:T}|null>(null),active=useRef(false),flight=useRef<Promise<boolean>|null>(null),epoch=useRef(0),loadRef=useRef(loader);loadRef.current=loader;
  const refresh=useCallback((force=false):Promise<boolean>=>{
   if(!active.current||(!force&&document.hidden))return Promise.resolve(false);
-  if(flight.current){const pending=flight.current;return force?pending.then(()=>active.current?refresh(false):false):pending}
+  if(flight.current){const pending=flight.current;return force?pending.then(()=>active.current?refresh(true):false):pending}
   if(navigator.onLine===false){setError('Sem internet. Os dados disponíveis podem estar desatualizados.');setLoading(false);return Promise.resolve(false)}
   const e=epoch.current;setRefreshing(true);
   const work=(async()=>{try{const result=await withReadDeadline(signal=>readVersioned(current.current,()=>loadSyncVersion(domain,signal),()=>loadRef.current(signal),force));if(!active.current||epoch.current!==e)return false;current.current=result;setData(result.data);setLastChecked(Date.now());setError('');return true}catch(err){if(active.current&&epoch.current===e){if(err instanceof AccessDeniedError){current.current=null;setData(undefined);setLastChecked(null)}setError(err instanceof Error?err.message:'Não foi possível atualizar os dados.')}return false}finally{if(active.current&&epoch.current===e)setLoading(false)}})();

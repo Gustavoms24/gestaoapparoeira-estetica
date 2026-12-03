@@ -1,0 +1,2 @@
+import {build} from 'esbuild';import {mkdtemp,rm} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
+const dir=await mkdtemp(join(process.cwd(),'tests/.smoke-'));const outfile=join(dir,'render.mjs');try{await build({entryPoints:['tests/render-smoke.tsx'],outfile,bundle:true,platform:'node',format:'esm',jsx:'automatic',packages:'external',define:{'import.meta.env':'{}'},logLevel:'silent'});await import(pathToFileURL(outfile).href)}finally{await rm(dir,{recursive:true,force:true})}

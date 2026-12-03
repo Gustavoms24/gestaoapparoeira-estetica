@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run security:check && npm run test:operations && tsc --noEmit && vite build",
+    "build": "npm run security:check && npm run test:operations && npm run test:render && tsc --noEmit && vite build",
     "security:check": "node security/check.mjs && node scripts/release-diagnostics.mjs",
     "test:operations": "node tests/operations.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
     "predev": "npm run icons:generate",
     "prebuild": "npm run icons:generate",
-    "audit:dependencies": "npm audit --audit-level=low"
+    "audit:dependencies": "npm audit --audit-level=low",
+    "test:render": "node tests/render-smoke.mjs"
   },
   "dependencies": {
     "react": "19.1.0",

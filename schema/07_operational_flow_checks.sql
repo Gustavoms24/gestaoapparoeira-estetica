@@ -1,0 +1,22 @@
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
+set local role authenticated;
+do $$declare r jsonb;c jsonb;s jsonb;oid text:='flow-check-'||gen_random_uuid()::text;f jsonb;v text;begin
+ s:=public.aroeira_catalog_command(null,null,'{"name":"Lavagem fluxo","default_cents":15000,"active":true}');
+ f:='{"plate":"TST-8X73","model":"Veículo fluxo","client":"Cliente fluxo","phone":"11999999999","items":[{"name":"Lavagem fluxo","cents":15000},{"name":"Extra","cents":5000}]}';
+ v:=public.aroeira_sync_version('orders');
+ r:=public.aroeira_smart_order_command(oid,'create',null,f,null,null,null,null,true,jsonb_build_array(s->>'id',null));
+ if r->>'customer_id' is null or r->>'vehicle_id' is null or (r->'payload'->>'cents')::int<>20000 then raise exception 'entry mismatch';end if;
+ c:=public.aroeira_communication_command(oid,'received',true,0,'11999999999','Cliente fluxo','TST-8X73');
+ r:=public.aroeira_smart_order_command(oid,'receive',(r->>'revision')::bigint,'{"amount":8000}',null,null,null,null,false,null);
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ c:=public.aroeira_communication_command(oid,'ready',true,0,'11999999999','Cliente fluxo','TST-8X73');
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ r:=public.aroeira_smart_order_command(oid,'receive',(r->>'revision')::bigint,'{"amount":12000}',null,null,null,null,false,null);
+ if (r->'payload'->>'status')::int<>3 or (r->'payload'->>'paid')::int<>20000 or (r->'payload'->>'cents')::int<>20000 or r->'payload'->>'delivery' is null then raise exception 'delivery/payment mismatch';end if;
+ if (select count(*) from public.order_communications where order_id=oid and confirmed)<>2 or public.aroeira_sync_version('orders')=v then raise exception 'communication/sync mismatch';end if;
+ if (select count(*) from public.order_service_catalog_links where order_id=oid)<>1 then raise exception 'catalog link lost';end if;
+end$$;
+reset role;
+select 'integrated operational flow checks passed' as result;
