@@ -12,7 +12,7 @@ export function cashSummary(vehicles:Vehicle[],now:number,range:Range,from:strin
  const start=range==='Hoje'?today:range==='Semana'?week:range==='Mês'?month:from,end=range==='Personalizado'?to:today;
  const validDate=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(dateOf(d).getTime())&&dateOf(d).toISOString().slice(0,10)===d;
  const valid=validDate(start)&&validDate(end)&&start<=end;
- const unique=Array.from(new Map(vehicles.filter(v=>v.status===3&&typeof v.delivery==='number'&&Number.isFinite(v.delivery)).map(v=>[v.id,v])).values());
+ const unique=Array.from(new Map(vehicles.filter(v=>v.status===3&&typeof v.delivery==='number'&&Number.isFinite(v.delivery)&&Math.abs(v.delivery)<=8640000000000000&&v.delivery<=now).map(v=>[v.id,v])).values());
  const inRange=(a:string,b:string)=>unique.filter(v=>{const d=dayKey(v.delivery!);return d>=a&&d<=b});
  return {today,month,start,end,valid,records:(valid?inRange(start,end):[]).sort((a,b)=>b.delivery!-a.delivery!),todayTotal:sum(inRange(today,today)),monthTotal:sum(inRange(month,today))};
 }

@@ -1,8 +1,8 @@
-import{cloud}from'./cloud';import{assertOnline}from'./connection-model';import type{Vehicle}from'./data';import type{Communication,CommunicationKind}from'./notification-model';
+import{cloud,AccessDeniedError}from'./cloud';import{assertOnline}from'./connection-model';import type{Vehicle}from'./data';import type{Communication,CommunicationKind}from'./notification-model';
 export async function loadCommunications(signal?:AbortSignal):Promise<Communication[]>{
  if(!cloud)throw Error('Conexão não configurada.');
  const rows:Communication[]=[];let offset=0;
- for(;;){const q=cloud.from('order_communications').select('order_id,kind,confirmed,confirmed_at,revision,updated_at').order('order_id').order('kind').range(offset,offset+499);const {data,error}=await (signal?q.abortSignal(signal):q);if(error)throw Error('Não foi possível consultar os avisos.');const batch=data as Communication[];rows.push(...batch);if(batch.length<500)return rows;offset+=batch.length}
+ for(;;){const q=cloud.from('order_communications').select('order_id,kind,confirmed,confirmed_at,revision,updated_at').order('order_id').order('kind').range(offset,offset+499);const {data,error}=await (signal?q.abortSignal(signal):q);if(error){if(error.code==='42501'||error.code==='PGRST301')throw new AccessDeniedError('Acesso não autorizado.');throw Error('Não foi possível consultar os avisos.')}const batch=data as Communication[];rows.push(...batch);if(batch.length<500)return rows;offset+=batch.length}
 }
 export async function saveCommunication(order:Vehicle,kind:CommunicationKind,confirmed:boolean,revision:number):Promise<Communication>{
  if(!cloud)throw Error('Conexão não configurada.');
