@@ -1,0 +1,36 @@
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','is_anonymous',false)::text,true);
+set local role authenticated;
+do $$declare r jsonb;c jsonb;oid text:='communication-test-'||gen_random_uuid()::text;f jsonb:='{"plate":"TST-7X84","model":"Teste comunicação","client":"Cliente teste","phone":"11999999999","items":[{"name":"Lavagem","cents":10000}]}';v text;begin
+ r:=public.aroeira_smart_order_command(oid,'create',null,f,null,null,null,null,false,'[null]');
+ perform set_config('aroeira.comm_test_id',oid,true);
+ v:=public.aroeira_sync_version('orders');
+ begin perform public.aroeira_communication_command(oid,'ready',true,0,'11999999999','Cliente teste','TST-7X84');raise exception 'premature ready accepted';exception when check_violation then null;end;
+ begin perform public.aroeira_communication_command(oid,'received',true,0,'11999999998','Cliente teste','TST-7X84');raise exception 'wrong recipient accepted';exception when serialization_failure then null;end;
+ c:=public.aroeira_communication_command(oid,'received',true,0,'+55 (11) 99999-9999','Cliente teste','TST-7X84');
+ if c->>'confirmed'<>'true' or c->>'confirmed_at' is null or public.aroeira_sync_version('orders')=v then raise exception 'confirmation not persisted';end if;
+ begin perform public.aroeira_communication_command(oid,'received',false,0,null,null,null);raise exception 'stale accepted';exception when serialization_failure then null;end;
+ c:=public.aroeira_communication_command(oid,'received',false,1,null,null,null);
+ if c->>'confirmed'<>'false' or c->>'confirmed_at' is not null then raise exception 'undo failed';end if;
+ c:=public.aroeira_communication_command(oid,'received',true,2,'11999999999','Cliente teste','TST-7X84');
+ r:=public.aroeira_smart_order_command(oid,'edit',(r->>'revision')::bigint,f||'{"phone":"11999999998"}',null,null,null,null,false,'[null]');
+ if exists(select 1 from public.order_communications where order_id=oid and confirmed) then raise exception 'recipient change not invalidated';end if;
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ c:=public.aroeira_communication_command(oid,'ready',true,0,'11999999998','Cliente teste','TST-7X84');
+ if c->>'confirmed'<>'true' then raise exception 'ready failed';end if;
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ if not exists(select 1 from public.order_communications where order_id=oid and kind='ready' and confirmed) then raise exception 'delivery erased confirmation';end if;
+ if has_table_privilege('authenticated','public.order_communications','INSERT,UPDATE,DELETE') or has_table_privilege('authenticated','aroeira_private.communication_audit','SELECT,INSERT,UPDATE,DELETE') or has_function_privilege('anon','public.aroeira_communication_command(text,text,boolean,bigint,text,text,text)','execute') then raise exception 'unsafe grants';end if;
+end$$;
+reset role;
+do $$begin if (select count(*) from aroeira_private.communication_audit where order_id=current_setting('aroeira.comm_test_id'))<>5 then raise exception 'audit missing';end if;end$$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000099","role":"authenticated","is_anonymous":false}',true);
+set local role authenticated;
+do $$begin
+ if exists(select 1 from public.order_communications where order_id=current_setting('aroeira.comm_test_id')) then raise exception 'cross-account read';end if;
+ begin perform public.aroeira_communication_command(current_setting('aroeira.comm_test_id'),'ready',false,1,null,null,null);raise exception 'unauthorized write';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+select 'communication checks passed' as result;
