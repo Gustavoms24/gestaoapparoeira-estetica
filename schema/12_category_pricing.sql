@@ -131,15 +131,15 @@ $$;
 
 
 create or replace function aroeira_private.catalog_command_base(p_id uuid,p_revision bigint,p_fields jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare actor uuid:=auth.uid(); s public.service_catalog%rowtype; action text; price bigint; motorcycle bigint; small_price bigint; medium_price bigint; k text;
+declare actor uuid:=auth.uid(); s public.service_catalog%rowtype; action text; price bigint; motorcycle bigint; small_price bigint; medium_price bigint; price_key text;
 begin
  if not aroeira_private.is_allowed() then raise exception 'Conta não autorizada' using errcode='42501';end if;
  perform aroeira_private.enforce_write_budget();
  if jsonb_typeof(p_fields) is distinct from 'object' or octet_length(p_fields::text)>10000 or (p_id is null)<>(p_revision is null) or coalesce(p_revision,1)<1 then raise exception 'Dados inválidos' using errcode='23514';end if;
  if exists(select 1 from jsonb_object_keys(p_fields) k where k not in ('name','description','default_cents','active','moto_cents','small_cents','medium_cents')) or jsonb_typeof(p_fields->'name') is distinct from 'string' or length(btrim(p_fields->>'name')) not between 1 and 200 or jsonb_typeof(p_fields->'default_cents') is distinct from 'number' or (p_fields->>'default_cents') !~ '^[0-9]{1,10}$' or jsonb_typeof(p_fields->'active') is distinct from 'boolean' or (p_fields?'description' and jsonb_typeof(p_fields->'description') not in ('string','null')) or length(coalesce(p_fields->>'description',''))>2000 then raise exception 'Serviço inválido' using errcode='23514';end if;
  if not(p_fields?'moto_cents' and p_fields?'small_cents' and p_fields?'medium_cents') then raise exception 'Informe os preços por categoria' using errcode='23514';end if;
- foreach k in array array['moto_cents','small_cents','medium_cents'] loop
- if jsonb_typeof(p_fields->k) not in ('number','null') or (p_fields->>k is not null and ((p_fields->>k) !~ '^[0-9]{1,10}$' or (p_fields->>k)::bigint>1000000000)) then raise exception 'Preço por categoria inválido' using errcode='23514';end if;
+ foreach price_key in array array['moto_cents','small_cents','medium_cents'] loop
+ if jsonb_typeof(p_fields->price_key) not in ('number','null') or (p_fields->>price_key is not null and ((p_fields->>price_key) !~ '^[0-9]{1,10}$' or (p_fields->>price_key)::bigint>1000000000)) then raise exception 'Preço por categoria inválido' using errcode='23514';end if;
  end loop;
  motorcycle:=(p_fields->>'moto_cents')::bigint;small_price:=(p_fields->>'small_cents')::bigint;medium_price:=(p_fields->>'medium_cents')::bigint;
  if (p_fields->>'active')::boolean and coalesce(motorcycle,small_price,medium_price) is null then raise exception 'Informe ao menos um preço para ativar' using errcode='23514';end if;
