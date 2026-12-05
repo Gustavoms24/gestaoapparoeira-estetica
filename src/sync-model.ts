@@ -1,4 +1,4 @@
-export type SyncDomain='orders'|'registry'|'catalog'|'company';
+export type SyncDomain='orders'|'registry'|'catalog'|'company'|'products';
 export async function readVersioned<T>(previous:{version:string;data:T}|null,readVersion:()=>Promise<string>,load:()=>Promise<T>,force=false){
  const version=await readVersion();
  if(!force&&previous&&previous.version===version)return previous;
