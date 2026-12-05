@@ -62,3 +62,5 @@ const {wrapDocumentText,documentTextWidth}=await moduleFrom('src/order-pdf.ts');
 
 // The 58pt logo occupies top=48 through 106. Keep the 20pt title safely below it.
 const titleCommand=pdfText.split('\n').find(l=>l.includes('<4f5244454d204445205345525649c74f>'));assert.ok(titleCommand);assert.ok(Number(titleCommand.match(/1 0 0 1 [\d.]+ ([\d.]+) Tm/)[1])<=702);console.log('PDF logo/title spacing check passed.');
+
+const {communicationDisplayState,notificationEmptyState}=await moduleFrom('src/notification-model.ts');assert.equal(communicationDisplayState(false,true,true),'unknown');assert.equal(communicationDisplayState(true,true,true),'confirmed');assert.equal(communicationDisplayState(true,true,false),'pending');assert.equal(communicationDisplayState(false,false,true),'not-eligible');assert.equal(notificationEmptyState(false,true,'late'),'partial');assert.equal(notificationEmptyState(true,false,'all'),'partial');assert.equal(notificationEmptyState(true,false,'payment'),'clear');assert.equal(notificationEmptyState(true,true,'all'),'clear');console.log('Notification and communication freshness presentation checks passed.');

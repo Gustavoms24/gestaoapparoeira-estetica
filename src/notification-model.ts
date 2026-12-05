@@ -17,3 +17,7 @@ export function operationalAlerts(orders:Vehicle[],rows:Communication[],now:numb
  return alerts.sort((a,b)=>priority[a.kind]-priority[b.kind]||(a.kind==='late'?(a.order.due??0)-(b.order.due??0):a.kind==='ready'?(a.order.finish??a.order.entry)-(b.order.finish??b.order.entry):a.order.entry-b.order.entry)||a.order.id.localeCompare(b.order.id));
 }
 export function alertCounts(alerts:OperationalAlert[]){return {orders:new Set(alerts.map(a=>a.order.id)).size,late:alerts.filter(a=>a.kind==='late').length,ready:alerts.filter(a=>a.kind==='ready').length,payment:alerts.filter(a=>a.kind==='payment').length,communication:alerts.filter(a=>a.kind==='communication').length}}
+
+// Never present a cached confirmation as verified while the server state is unknown.
+export function communicationDisplayState(available:boolean,eligible:boolean,confirmed:boolean){return !eligible?'not-eligible':!available?'unknown':confirmed?'confirmed':'pending'}
+export function notificationEmptyState(ordersKnown:boolean,communicationsKnown:boolean,filter:AlertKind|'all'){return !ordersKnown||(!communicationsKnown&&(filter==='all'||filter==='communication'))?'partial':'clear'}
