@@ -92,7 +92,7 @@ begin
  foreach k in array array['description','category','barcode'] loop
  if f?k and jsonb_typeof(f->k) not in ('string','null') then raise exception 'Texto inválido' using errcode='23514';end if;end loop;
  foreach k in array array['sale_cents','cost_cents','min_stock'] loop
- if not(f?k) or jsonb_typeof(f->k) not in ('number','null') or (f->>k is not null and (f->>k !~ '^[0-9]{1,10}$' or (f->>k)::bigint>case when k='min_stock' then 1000000 else 1000000000 end)) then raise exception 'Valor inválido' using errcode='23514';end if;end loop;
+ if not(f?k) or jsonb_typeof(f->k) not in ('number','null') or (f->>k is not null and (f->>k !~ '^[0-9]{1,10}$' or (f->>k)::bigint>(case when k='min_stock' then 1000000 else 1000000000 end))) then raise exception 'Valor inválido' using errcode='23514';end if;end loop;
  if f->>'sale_cents' is null or f->>'min_stock' is null then raise exception 'Preço e estoque mínimo obrigatórios' using errcode='23514';end if;
  mode:=p_args->>'photo_mode';if mode is null or mode not in ('keep','remove','replace') then raise exception 'Foto inválida' using errcode='23514';end if;
  if mode='replace' then
@@ -146,7 +146,7 @@ create or replace function aroeira_private.admin_request(p_token text,p_operatio
 declare actor uuid:=auth.uid();r jsonb;n text;
 begin
  if not aroeira_private.admin_valid(p_token) then raise exception 'Sessão administrativa expirada ou bloqueada' using errcode='42501';end if;
- if jsonb_typeof(p_args) is distinct from 'object' or octet_length(p_args::text)>case when p_operation='product_save' then 230000 else 65536 end then raise exception 'Dados inválidos' using errcode='23514';end if;
+ if jsonb_typeof(p_args) is distinct from 'object' or octet_length(p_args::text)>(case when p_operation='product_save' then 230000 else 65536 end) then raise exception 'Dados inválidos' using errcode='23514';end if;
  case p_operation
  when 'orders' then
   select coalesce(jsonb_agg(q.row order by q.id),'[]'::jsonb) into r from (
