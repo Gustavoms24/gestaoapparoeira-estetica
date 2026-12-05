@@ -28,4 +28,4 @@ export function searchIndex(index:ReturnType<typeof buildSearchIndex>,query:stri
  return index.filter(e=>q.split(' ').every(w=>e.words.includes(w))||(phoneQuery&&e.phones.some(p=>p.replace(/\D/g,'').includes(digits)))||(plateQuery.length>=3&&e.plates.some(p=>compact(p).includes(plateQuery))))
  .sort((a,b)=>b.rank-a.rank||a.hit.title.localeCompare(b.hit.title,'pt-BR')).map(e=>e.hit)
 }
-export function operationMessage(kind:'create'|'edit'|'advance'|'receive',status?:number){if(kind==='create')return 'Entrada registrada com sucesso';if(kind==='edit')return 'Alterações salvas';if(kind==='receive')return 'Recebimento registrado';return status===0?'Serviço iniciado':status===1?'Serviço concluído':status===2?'Entrega registrada':'Ordem atualizada'}
+export function operationMessage(kind:'create'|'edit'|'advance'|'receive',status?:number){if(kind==='create')return 'Entrada registrada · em serviço';if(kind==='edit')return 'Alterações salvas';if(kind==='receive')return 'Recebimento registrado';return status===0?'Serviço iniciado':status===1?'Serviço concluído':status===2?'Entrega registrada':'Ordem atualizada'}
