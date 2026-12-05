@@ -223,8 +223,8 @@ begin
   else
    if category is null or category not in ('moto','small','medium') or jsonb_typeof(p_fields->'vehicleCategory') is distinct from 'string' then raise exception 'Selecione a categoria do veículo' using errcode='23514',detail='vehicle_category';end if;
    if p_action='edit' and category is distinct from old_order.payload->>'vehicleCategory' then raise exception 'Categoria da ordem não pode ser alterada' using errcode='23514',detail='vehicle_category';end if;
-   if p_vehicle_id is not null then
-    select v.category into registered_category from public.registered_vehicles v where v.owner_id=actor and v.id=p_vehicle_id for share;
+   if p_action='create' then
+    select rv.category into registered_category from public.registered_vehicles rv where rv.owner_id=actor and rv.plate_key=upper(replace(p_fields->>'plate','-','')) and rv.active for share;
     if registered_category is not null and registered_category<>category then raise exception 'Categoria divergente do veículo' using errcode='23514',detail='vehicle_category';end if;
    end if;
   end if;

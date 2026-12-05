@@ -1,0 +1,37 @@
+-- Apply candidate 10, 11, 12 in one transaction; roll back after checks.
+select set_config('request.jwt.claim.sub',(select user_id::text from aroeira_private.allowed_accounts order by granted_at limit 1),true);
+select set_config('aroeira.stage3_test_session',(select id::text from auth.sessions where user_id=current_setting('request.jwt.claim.sub')::uuid order by created_at desc limit 1),true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('request.jwt.claim.sub'),'role','authenticated','session_id',current_setting('aroeira.stage3_test_session'),'is_anonymous',false)::text,true);
+insert into aroeira_private.admin_pins(owner_id,pin_hash) values(current_setting('request.jwt.claim.sub')::uuid,extensions.crypt('728491',extensions.gen_salt('bf',12)));
+set local role authenticated;
+do $$declare g jsonb;t text;r jsonb;sid uuid;sid2 uuid;rev bigint;cat_rev bigint;oid text:='stage3-check-'||gen_random_uuid()::text;fields jsonb:='{"plate":"TST-7X85","model":"Teste etapa 3","client":"Cliente teste etapa 3","phone":"11999999996","vehicleCategory":"small","items":[{"name":"Lavagem teste 3","cents":6400}]}';ids jsonb;rv jsonb;vv jsonb;begin
+ g:=public.aroeira_admin_pin_command('728491',false);if g->>'ok'<>'true' then raise exception 'Admin authorization failed';end if;t:=g->>'token';
+ begin perform public.aroeira_catalog_command(null,null,'{"name":"Blocked","default_cents":6400,"active":true,"moto_cents":null,"small_cents":6400,"medium_cents":7400}');raise exception 'operator edited prices';exception when insufficient_privilege then null;end;
+ r:=public.aroeira_admin_request(t,'catalog_command','{"p_id":null,"p_revision":null,"p_fields":{"name":"Lavagem teste 3","default_cents":6400,"active":true,"moto_cents":null,"small_cents":6400,"medium_cents":7400}}');sid:=(r->>'id')::uuid;cat_rev:=(r->>'revision')::bigint;ids:=jsonb_build_array(sid);
+ r:=public.aroeira_admin_request(t,'catalog_command','{"p_id":null,"p_revision":null,"p_fields":{"name":"Brinde teste 3","default_cents":0,"active":true,"moto_cents":0,"small_cents":0,"medium_cents":0}}');sid2:=(r->>'id')::uuid;
+ if r->>'moto_cents'<>'0' then raise exception 'zero price lost';end if;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,fields-'vehicleCategory',null,null,null,null,false,ids);raise exception 'missing category accepted';exception when check_violation then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,fields,null,null,null,null,false,'[null]');raise exception 'manual item accepted';exception when check_violation then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,jsonb_set(fields,'{items,0,cents}','1'),null,null,null,null,false,ids);raise exception 'forged price accepted';exception when serialization_failure then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,jsonb_set(fields,'{vehicleCategory}','"moto"'),null,null,null,null,false,ids);raise exception 'unavailable motorcycle price accepted';exception when serialization_failure then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,jsonb_set(fields,'{items}',(fields->'items')||(fields->'items')),null,null,null,null,false,ids||ids);raise exception 'duplicate service accepted';exception when check_violation then null;end;
+ rv:=public.aroeira_registry_command('vehicle',null,null,'{"plate":"TST7X86","model":"Teste de categoria","category":"medium"}');if rv->>'category'<>'medium' then raise exception 'registry category missing';end if;
+ begin perform public.aroeira_smart_order_command(oid,'create',null,jsonb_set(fields,'{plate}','"TST-7X86"'),null,null,null,null,false,ids);raise exception 'registered category bypassed';exception when check_violation then null;end;
+ r:=public.aroeira_smart_order_command(oid,'create',null,fields,null,null,null,null,true,ids);
+ if r->'payload'->>'status'<>'1' or r->'payload'->>'vehicleCategory'<>'small' or r->'payload'->>'cents'<>'6400' or r->>'vehicle_id' is null then raise exception 'new order mismatch';end if;
+ select to_jsonb(v) into vv from public.registered_vehicles v where id=(r->>'vehicle_id')::uuid;if vv->>'category'<>'small' then raise exception 'auto registered category missing';end if;rev:=(r->>'revision')::bigint;
+ perform public.aroeira_admin_request(t,'catalog_command',jsonb_build_object('p_id',sid,'p_revision',cat_rev,'p_fields','{"name":"Lavagem teste 3","default_cents":8000,"active":false,"moto_cents":null,"small_cents":8000,"medium_cents":9000}'::jsonb));
+ r:=public.aroeira_smart_order_command(oid,'edit',rev,fields||'{"notes":"Preserva preço histórico"}',null,null,null,null,false,ids);
+ if r->'payload'->>'cents'<>'6400' then raise exception 'historical price changed';end if;rev:=(r->>'revision')::bigint;
+ begin perform public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(fields,'{items,0,cents}','8000'),null,null,null,null,false,ids);raise exception 'historical price altered';exception when check_violation then null;end;
+ begin perform public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(fields,'{vehicleCategory}','"medium"'),null,null,null,null,false,ids);raise exception 'historical category altered';exception when check_violation then null;end;
+ r:=public.aroeira_smart_order_command(oid,'edit',rev,jsonb_set(fields,'{items}',(fields->'items')||'[{"name":"Brinde teste 3","cents":0}]'::jsonb),null,null,null,null,false,ids||jsonb_build_array(sid2));
+ if r->'payload'->>'cents'<>'6400' or jsonb_array_length(r->'payload'->'items')<>2 then raise exception 'valid additional catalog item failed';end if;
+ r:=public.aroeira_smart_order_command(oid,'receive',(r->>'revision')::bigint,'{"amount":1000}',null,null,null,null,false,null);
+ r:=public.aroeira_smart_order_command(oid,'advance',(r->>'revision')::bigint,'{}',null,null,null,null,false,null);
+ if r->'payload'->>'status'<>'2' or r->'payload'->>'paid'<>'1000' then raise exception 'stage 2 regression';end if;
+ perform public.aroeira_issue_order_document(oid,(r->>'revision')::bigint);
+ if has_function_privilege('authenticated','aroeira_private.smart_order_command_base(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb)','EXECUTE') then raise exception 'unsafe bypass';end if;
+end$$;
+reset role;
+select 'stage 3 category pricing and history checks passed' as result;
