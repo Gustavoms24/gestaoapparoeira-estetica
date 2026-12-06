@@ -55,6 +55,29 @@ create function aroeira_private.finance_summary(a jsonb) returns jsonb language 
  'methods',coalesce((select jsonb_object_agg(payment_method,amount) from (select payment_method,sum(total_sale_cents)::text amount from sales group by payment_method) m),'{}'::jsonb))
 $$;
 revoke execute on function aroeira_private.finance_summary(jsonb) from public,anon,authenticated;
+create function aroeira_private.finance_detail(a jsonb) returns jsonb language sql stable security invoker set search_path='' as $
+ with period as (select (a->>'from')::date lo,(a->>'to')::date hi),
+ order_rows as (
+ select o.id, o.payload, (to_timestamp((o.payload->>'delivery')::double precision/1000) at time zone 'America/Sao_Paulo')::date event_day
+ from public.service_orders o where o.owner_id=auth.uid() and o.payload->>'status'='3' and a->>'kind'='service'),
+ details as (
+ select (o.id||':'||i.pos::text) record_id,o.event_day,coalesce(o.payload->>'model','') title,concat_ws(' · ',o.payload->>'plate',o.payload->>'client') subtitle,(i.line->>'cents')::text amount_cents
+ from order_rows o cross join lateral jsonb_array_elements(case when jsonb_typeof(o.payload->'items')='array' and jsonb_array_length(o.payload->'items')>0 then o.payload->'items' else jsonb_build_array(jsonb_build_object('name',o.payload->>'service','cents',o.payload->>'cents')) end) with ordinality i(line,pos)
+ where i.line->>'name'=a->>'name'
+ union all
+ select m.id::text,(m.occurred_at at time zone 'America/Sao_Paulo')::date,m.product_name,concat(m.quantity,' un. · ',m.reason),m.total_sale_cents::text
+ from aroeira_private.stock_movements m where m.owner_id=auth.uid() and m.kind='sale' and a->>'kind'='product' and m.product_id=(a->>'product_id')::uuid and m.product_name=a->>'name'
+ union all
+ select e.id::text,e.expense_date,e.description,coalesce(e.notes,''),e.amount_cents::text from aroeira_private.expenses e
+ where e.owner_id=auth.uid() and not e.voided and e.expense_kind='operating' and a->>'kind'='category' and e.category_name=a->>'name'
+ and not exists(select 1 from aroeira_private.employee_advances l where (l.owner_id,l.expense_id)=(e.owner_id,e.id))
+ )
+ select coalesce(jsonb_agg(to_jsonb(q) order by q.event_day desc,q.record_id desc),'[]'::jsonb) from (
+ select d.* from details d,period p where d.event_day between p.lo and p.hi
+ and (a->>'before_id' is null or (d.event_day,d.record_id)<((a->>'before_date')::date,a->>'before_id'))
+ order by d.event_day desc,d.record_id desc limit 50) q
+$;
+revoke execute on function aroeira_private.finance_detail(jsonb) from public,anon,authenticated;
 create or replace function aroeira_private.admin_request(p_token text,p_operation text,p_args jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid();r jsonb;n text;
 begin
@@ -85,6 +108,7 @@ begin
  when 'employee_advance' then r:=aroeira_private.employee_advance(p_args);
  when 'employee_document_save' then r:=aroeira_private.employee_document_save(p_args);
  when 'employee_document' then r:=aroeira_private.employee_document(p_args);
+ when 'finance_detail' then r:=aroeira_private.finance_detail(p_args);
  when 'finance_summary' then r:=aroeira_private.finance_summary(p_args);
  when 'status' then r:=jsonb_build_object('ok',true);
  when 'catalog_command' then r:=aroeira_private.catalog_command_base((p_args->>'p_id')::uuid,(p_args->>'p_revision')::bigint,p_args->'p_fields');
