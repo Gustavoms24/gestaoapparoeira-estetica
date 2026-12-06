@@ -29,7 +29,7 @@ export async function saveOrder(v:Vehicle,previous:Row|undefined):Promise<Row>{
  let action:'create'|'edit'|'advance'|'receive',fields:Record<string,unknown>;
  if(!previous){action='create';fields=editable(v)}
  else if(old&&v.status===old.status+1&&newPaid===oldPaid){action='advance';fields={}}
- else if(old&&v.status===old.status&&newPaid>oldPaid){action='receive';fields={amount:newPaid-oldPaid}}
+ else if(old&&v.status===old.status&&newPaid>oldPaid){action='receive';fields={amount:newPaid-oldPaid,payment_method:v.paymentMethod??'unknown'}}
  else if(old&&v.status===old.status&&newPaid===oldPaid){action='edit';fields=editable(v)}
  else throw Error('Operação inválida.');
  const {data,error}=await scopedRpc('smart_order_command',{p_id:v.id,p_action:action,p_revision:previous?.revision??null,p_fields:fields,p_vehicle_id:action==='create'?v.vehicleId??null:null,p_vehicle_revision:action==='create'?v.registryRevision??null:null,p_customer_id:action==='create'?v.customerId??null:null,p_customer_revision:action==='create'?v.customerRevision??null:null,p_register:action==='create'&&!!v.registerOnSave,p_catalog_ids:action==='create'||action==='edit'?(v.items??[{name:v.service,cents:v.cents}]).map((_,i)=>v.catalogIds?.[i]??null):null});
