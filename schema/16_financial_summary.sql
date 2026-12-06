@@ -1,13 +1,32 @@
 -- Stage 7: actual receipt dates from activation onward; preserve undated legacy balances.
 begin;
 alter table aroeira_private.expenses add column expense_kind text not null default 'operating' check(expense_kind in ('operating','inventory_purchase'));
-create or replace function aroeira_private.expense_save(a jsonb) returns jsonb language plpgsql security invoker set search_path='' as $
+create or replace function aroeira_private.expense_save(a jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare actor uuid:=auth.uid(); k uuid:=(a->>'id')::uuid; rev bigint:=(a->>'revision')::bigint; cat uuid:=(a->>'category_id')::uuid; c aroeira_private.expense_categories%rowtype; e aroeira_private.expenses%rowtype; previous aroeira_private.expenses%rowtype;
  d text:=btrim(a->>'description'); note text:=nullif(btrim(a->>'notes'),''); cents bigint; kind text; dt date:=(a->>'expense_date')::date; cash boolean:=(a->>'impacts_cash')::boolean; cancel boolean:=(a->>'voided')::boolean;
 begin
  if not aroeira_private.is_allowed() then raise exception 'Conta não autorizada' using errcode='42501';end if;
  if k is null or cat is null or d is null or length(d) not between 1 and 200 or coalesce(length(note),0)>1000 or dt is null or dt not between date '2000-01-01' and (clock_timestamp() at time zone 'America/Sao_Paulo')::date
- or jsonb_typeof(a->'amount_cents') is distinct from 'number' or a->>'amount_cents' !~ '^[0-9]{1,10} aroeira_private.service_receipts(
+ or jsonb_typeof(a->'amount_cents') is distinct from 'number' or a->>'amount_cents' !~ '^[0-9]{1,10}$' or jsonb_typeof(a->'impacts_cash') is distinct from 'boolean' or jsonb_typeof(a->'voided') is distinct from 'boolean' then raise exception 'Despesa inválida' using errcode='23514';end if;
+ cents:=(a->>'amount_cents')::bigint;if cents not between 1 and 1000000000 then raise exception 'Valor inválido' using errcode='23514';end if;
+ perform pg_advisory_xact_lock(hashtextextended(actor::text,71824));
+ select * into previous from aroeira_private.expenses where owner_id=actor and id=k for update;
+ kind:=coalesce(a->>'expense_kind',previous.expense_kind,'operating');
+ if kind not in ('operating','inventory_purchase') or (kind<>'operating' and exists(select 1 from aroeira_private.employee_advances where owner_id=actor and expense_id=k)) then raise exception 'Classificação inválida' using errcode='23514';end if;
+ if found then
+ if previous.expense_kind=kind and previous.category_id=cat and previous.description=d and previous.notes is not distinct from note and previous.amount_cents=cents and previous.expense_date=dt and previous.impacts_cash=cash and previous.voided=cancel and previous.revision=coalesce(rev,0)+1 then return to_jsonb(previous)-'owner_id';end if;
+ if rev is null or previous.revision<>rev or previous.voided then raise exception 'Despesa desatualizada ou cancelada' using errcode='40001';end if;
+ else if rev is not null or cancel then raise exception 'Despesa inválida' using errcode='23514';end if;end if;
+ select * into c from aroeira_private.expense_categories where owner_id=actor and id=cat for share;
+ if not found or (not c.active and previous.category_id is distinct from cat) then raise exception 'Categoria indisponível' using errcode='23514';end if;
+ if cancel and (previous.category_id<>cat or previous.description<>d or previous.notes is distinct from note or previous.amount_cents<>cents or previous.expense_date<>dt or previous.impacts_cash<>cash or previous.expense_kind<>kind) then raise exception 'Cancelamento deve preservar os dados' using errcode='23514';end if;
+ perform aroeira_private.enforce_write_budget();
+ if rev is null then insert into aroeira_private.expenses(owner_id,id,category_id,category_name,description,notes,amount_cents,expense_date,impacts_cash,expense_kind) values(actor,k,cat,c.name,d,note,cents,dt,cash,kind) returning * into e;
+ else update aroeira_private.expenses set category_id=cat,category_name=case when previous.category_id=cat then previous.category_name else c.name end,description=d,notes=note,amount_cents=cents,expense_date=dt,impacts_cash=cash,expense_kind=kind,voided=cancel,revision=revision+1,updated_at=clock_timestamp() where owner_id=actor and id=k returning * into e;end if;
+ insert into aroeira_private.expense_audit(owner_id,expense_id,before_row,after_row) values(actor,k,case when rev is null then null else to_jsonb(previous)-'owner_id' end,to_jsonb(e)-'owner_id');
+ return to_jsonb(e)-'owner_id';
+end$$;
+create table aroeira_private.service_receipts(
  owner_id uuid not null, order_id text not null, revision bigint not null,
  amount_cents bigint not null check(amount_cents>0), received_at timestamptz not null default clock_timestamp(),
  primary key(owner_id,order_id,revision));
@@ -55,7 +74,7 @@ create function aroeira_private.finance_summary(a jsonb) returns jsonb language 
  'methods',coalesce((select jsonb_object_agg(payment_method,amount) from (select payment_method,sum(total_sale_cents)::text amount from sales group by payment_method) m),'{}'::jsonb))
 $$;
 revoke execute on function aroeira_private.finance_summary(jsonb) from public,anon,authenticated;
-create function aroeira_private.finance_detail(a jsonb) returns jsonb language sql stable security invoker set search_path='' as $
+create function aroeira_private.finance_detail(a jsonb) returns jsonb language sql stable security invoker set search_path='' as $$
  with period as (select (a->>'from')::date lo,(a->>'to')::date hi),
  order_rows as (
  select o.id, o.payload, (to_timestamp((o.payload->>'delivery')::double precision/1000) at time zone 'America/Sao_Paulo')::date event_day
@@ -76,7 +95,7 @@ create function aroeira_private.finance_detail(a jsonb) returns jsonb language s
  select d.* from details d,period p where d.event_day between p.lo and p.hi
  and (a->>'before_id' is null or (d.event_day,d.record_id)<((a->>'before_date')::date,a->>'before_id'))
  order by d.event_day desc,d.record_id desc limit 50) q
-$;
+$$;
 revoke execute on function aroeira_private.finance_detail(jsonb) from public,anon,authenticated;
 create or replace function aroeira_private.admin_request(p_token text,p_operation text,p_args jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid();r jsonb;n text;
