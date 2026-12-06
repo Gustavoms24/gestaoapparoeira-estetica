@@ -57,12 +57,20 @@ begin
  return result;
 end$$;
 create function aroeira_private.employee_document_save(a jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
-declare actor uuid:=auth.uid(); employee uuid:=(a->>'employee_id')::uuid; k uuid:=(a->>'id')::uuid; n text:=btrim(a->>'name'); m text:=a->>'mime'; b bytea;
+declare actor uuid:=auth.uid(); employee uuid:=(a->>'employee_id')::uuid; k uuid:=(a->>'id')::uuid; n text:=btrim(a->>'name'); m text:=a->>'mime'; b bytea; saved aroeira_private.employee_documents%rowtype;
 begin
  if not aroeira_private.is_allowed() then raise exception 'Conta não autorizada' using errcode='42501';end if;
- if k is null or n is null or length(n) not between 1 and 160 or coalesce(m,'') not in ('application/pdf','image/jpeg','image/png') or a->>'contents' is null or length(a->>'contents')>1398104 or not exists(select 1 from aroeira_private.employees where owner_id=actor and id=employee and active) then raise exception 'Documento inválido' using errcode='23514';end if;
+ if k is null or n is null or length(n) not between 1 and 160 or coalesce(m,'') not in ('application/pdf','image/jpeg','image/png') or a->>'contents' is null or length(a->>'contents')>1398104 then raise exception 'Documento inválido' using errcode='23514';end if;
  b:=decode(a->>'contents','base64');
  if octet_length(b) not between 5 and 1048576 or not (case m when 'application/pdf' then substring(b from 1 for 5)=decode('255044462d','hex') when 'image/jpeg' then substring(b from 1 for 3)=decode('ffd8ff','hex') else substring(b from 1 for 8)=decode('89504e470d0a1a0a','hex') end) then raise exception 'Formato inválido' using errcode='23514';end if;
+ perform pg_advisory_xact_lock(hashtextextended(actor::text,71825));
+ select * into saved from aroeira_private.employee_documents where owner_id=actor and id=k;
+ if found then
+  if saved.employee_id=employee and saved.name=n and saved.mime=m and saved.contents=b then return jsonb_build_object('id',k);end if;
+  raise exception 'Identificador de documento já utilizado' using errcode='23514';
+ end if;
+ perform 1 from aroeira_private.employees where owner_id=actor and id=employee and active for share;
+ if not found then raise exception 'Funcionário indisponível' using errcode='23514';end if;
  perform aroeira_private.enforce_write_budget();
  insert into aroeira_private.employee_documents(owner_id,id,employee_id,name,mime,contents) values(actor,k,employee,n,m,b);
  return jsonb_build_object('id',k);
