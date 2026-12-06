@@ -52,7 +52,7 @@ begin
  select employee_id into existing from aroeira_private.employee_advances where owner_id=actor and expense_id=k;
  if found and existing<>employee then raise exception 'Identificador já utilizado' using errcode='23514';end if;
  if existing is null and (not emp.active or exists(select 1 from aroeira_private.expenses where owner_id=actor and id=k)) then raise exception 'Funcionário inativo ou lançamento existente' using errcode='23514';end if;
- result:=aroeira_private.expense_save((a-'employee_id')||jsonb_build_object('revision',null,'impacts_cash',true,'voided',false));
+ result:=aroeira_private.expense_save((a-'employee_id')||jsonb_build_object('revision',null,'impacts_cash',true,'voided',false,'expense_kind','operating'));
  insert into aroeira_private.employee_advances(owner_id,expense_id,employee_id) values(actor,k,employee) on conflict do nothing;
  return result;
 end$$;
