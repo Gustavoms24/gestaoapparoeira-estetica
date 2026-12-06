@@ -51,3 +51,22 @@ const stage2=read('schema/11_operational_start_pix.sql');assert.ok(stage2.includ
 const stage3=read('schema/12_category_pricing.sql');assert.ok(stage3.includes('catalog_required'));assert.ok(stage3.includes('catalog_price'));assert.ok(stage3.includes('legacy_prices'));assert.ok(stage3.includes('revoke execute on function aroeira_private.smart_order_command_base'));assert.ok(read('src/cloud.ts').includes('vehicleCategory:order.vehicleCategory'));assert.ok(!read('src/entry-form.tsx').includes('Adicionar serviço manual'));assert.ok(read('src/entry-form.tsx').includes('selectionInvalid'));console.log('Category pricing and historical snapshot configuration checks passed.');
 
 const inventory=read('schema/13_product_inventory.sql');for(const table of ['products','product_photos','stock_movements','product_audit']){assert.ok(inventory.includes('alter table aroeira_private.'+table+' enable row level security'));assert.ok(inventory.includes('revoke all on aroeira_private.'+table+' from public,anon,authenticated'))}assert.ok(inventory.includes('unique(owner_id,request_id)'));assert.ok(inventory.includes('stock_balance'));assert.ok(inventory.includes('admin_valid(p_token)'));assert.ok(read('src/inventory-api.ts').includes('adminRpc(op,args)'));assert.ok(!read('src/inventory-api.ts').includes('cloud.from('));assert.ok(read('src/product-photo.ts').includes('canvas.toDataURL'));console.log('Inventory privacy, atomic stock and image configuration checks passed.');
+
+for(const p of ['schema/14_operational_expenses.sql','schema/15_employees.sql','schema/16_financial_summary.sql']){
+ const source=read(p);
+ assert.equal((source.match(/^begin;$/gm)||[]).length,1,p+' transaction start');
+ assert.equal((source.match(/^commit;$/gm)||[]).length,1,p+' transaction end');
+ assert.ok(source.trimEnd().endsWith('commit;'),p+' trailing statements');
+ const declarations=source.match(/^create (?:or replace )?function /gm)||[];
+ assert.equal((source.match(/\$\$/g)||[]).length,declarations.length*2,p+' SQL dollar quotes');
+ assert.ok(!/as \$\n|\n\$;/.test(source),p+' malformed function delimiter');
+}
+const team=read('schema/15_employees.sql'),financial=read('schema/16_financial_summary.sql');
+assert.ok(team.includes('saved.contents=b'));
+assert.ok(team.includes('foreign key(owner_id,expense_id) references aroeira_private.expenses(owner_id,id)'));
+assert.ok(team.includes('primary key(owner_id,expense_id)'));
+assert.ok(financial.includes("not is_advance and expense_kind='operating'"));
+assert.ok(financial.includes("payment_method=method where owner_id=auth.uid()"));
+assert.ok(financial.includes("aroeira_private.operator_order_access(p_id)"));
+assert.ok(read('src/employees.tsx').includes('getAdminGrant()?.token!==grant.token'));
+console.log('Stages 5–7 static migration integrity and permission configuration checks passed; database execution is separate.');
