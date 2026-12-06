@@ -28,7 +28,7 @@ begin
 end$$;
 create table aroeira_private.service_receipts(
  owner_id uuid not null, order_id text not null, revision bigint not null,
- amount_cents bigint not null check(amount_cents>0), received_at timestamptz not null default clock_timestamp(),
+ amount_cents bigint not null check(amount_cents>0), payment_method text not null default 'unknown' check(payment_method in ('cash','pix','debit','credit','other','unknown')), received_at timestamptz not null default clock_timestamp(),
  primary key(owner_id,order_id,revision));
 create index service_receipts_period on aroeira_private.service_receipts(owner_id,received_at);
 alter table aroeira_private.service_receipts enable row level security;
@@ -42,6 +42,35 @@ begin
 end$$;
 revoke execute on function aroeira_private.record_service_receipt() from public,anon,authenticated;
 create trigger capture_service_receipt after update on public.service_orders for each row execute function aroeira_private.record_service_receipt();
+-- Preserve the existing order authorization and validation path.
+alter function aroeira_private.smart_order_command_base(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb) rename to smart_order_command_before_receipts;
+revoke execute on function aroeira_private.smart_order_command_before_receipts(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb) from public,anon,authenticated;
+create function aroeira_private.smart_order_command_base(p_id text,p_action text,p_revision bigint,p_fields jsonb,p_vehicle_id uuid,p_vehicle_revision bigint,p_customer_id uuid,p_customer_revision bigint,p_register boolean,p_catalog_ids jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare r jsonb; method text;
+begin
+ if not aroeira_private.is_allowed() then raise exception 'Conta não autorizada' using errcode='42501';end if;
+ if p_action='receive' then
+  method:=coalesce(p_fields->>'payment_method','unknown');
+  if method not in ('cash','pix','debit','credit','other','unknown') then raise exception 'Forma de pagamento inválida' using errcode='23514';end if;
+  p_fields:=p_fields-'payment_method';
+ end if;
+ r:=aroeira_private.smart_order_command_before_receipts(p_id,p_action,p_revision,p_fields,p_vehicle_id,p_vehicle_revision,p_customer_id,p_customer_revision,p_register,p_catalog_ids);
+ if p_action='receive' then
+  update aroeira_private.service_receipts set payment_method=method where owner_id=auth.uid() and order_id=p_id and revision=(r->>'revision')::bigint;
+  if not found then raise exception 'Recebimento não registrado';end if;
+ end if;
+ return r;
+end$$;
+revoke execute on function aroeira_private.smart_order_command_base(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb) from public,anon,authenticated;
+-- Rebind the operational wrapper explicitly after renaming the base function.
+create or replace function aroeira_private.smart_order_command(p_id text,p_action text,p_revision bigint,p_fields jsonb,p_vehicle_id uuid,p_vehicle_revision bigint,p_customer_id uuid,p_customer_revision bigint,p_register boolean,p_catalog_ids jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+ if p_action is distinct from 'create' and not aroeira_private.operator_order_access(p_id) then raise exception 'Ordem administrativa' using errcode='42501';end if;
+ return aroeira_private.smart_order_command_base(p_id,p_action,p_revision,p_fields,p_vehicle_id,p_vehicle_revision,p_customer_id,p_customer_revision,p_register,p_catalog_ids);
+end$$;
+revoke execute on function aroeira_private.smart_order_command(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb) from public,anon,authenticated;
+grant execute on function aroeira_private.smart_order_command(text,text,bigint,jsonb,uuid,bigint,uuid,bigint,boolean,jsonb) to authenticated;
 create function aroeira_private.finance_summary(a jsonb) returns jsonb language sql stable security invoker set search_path='' as $$
  with period as (select (a->>'from')::date lo,(a->>'to')::date hi),
  orders as (select id,payload,(payload->>'cents')::bigint cents,coalesce((payload->>'paid')::bigint,0) paid from public.service_orders where owner_id=auth.uid()),
@@ -71,6 +100,7 @@ create function aroeira_private.finance_summary(a jsonb) returns jsonb language 
  'services',coalesce((select jsonb_agg(to_jsonb(s) order by (s.amount_cents)::numeric desc,s.name) from services s),'[]'::jsonb),
  'products',coalesce((select jsonb_agg(to_jsonb(p) order by (p.amount_cents)::numeric desc,p.name) from products p),'[]'::jsonb),
  'categories',coalesce((select jsonb_agg(to_jsonb(c) order by (c.amount_cents)::numeric desc,c.name) from categories c),'[]'::jsonb),
+ 'service_methods',coalesce((select jsonb_object_agg(payment_method,amount) from (select payment_method,sum(amount_cents)::text amount from receipts group by payment_method) m),'{}'::jsonb),
  'methods',coalesce((select jsonb_object_agg(payment_method,amount) from (select payment_method,sum(total_sale_cents)::text amount from sales group by payment_method) m),'{}'::jsonb))
 $$;
 revoke execute on function aroeira_private.finance_summary(jsonb) from public,anon,authenticated;
