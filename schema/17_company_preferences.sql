@@ -17,7 +17,10 @@ begin
  if p_fields?'pix_key' and (jsonb_typeof(p_fields->'pix_key') not in ('string','null') or length(coalesce(p_fields->>'pix_key',''))>140 or coalesce(p_fields->>'pix_key','') ~ '[[:cntrl:]]') then raise exception 'Chave Pix inválida' using errcode='23514';end if;
  if exists(select 1 from jsonb_each(p_fields) e where e.key in ('received_note','ready_note') and (jsonb_typeof(e.value) not in ('string','null') or length(e.value#>>'{}')>500)) or exists(select 1 from jsonb_each(p_fields) e where e.key in ('notice_card','pdf_enabled') and jsonb_typeof(e.value)<>'boolean') then raise exception 'Preferências inválidas' using errcode='23514';end if;
  if p_fields?'logo_jpeg' and p_fields->>'logo_jpeg' is not null then
-  if jsonb_typeof(p_fields->'logo_jpeg')<>'string' or length(p_fields->>'logo_jpeg')>213332 or p_fields->>'logo_jpeg' !~ '^[A-Za-z0-9+/]+={0,2}
+  if jsonb_typeof(p_fields->'logo_jpeg')<>'string' or length(p_fields->>'logo_jpeg')>213332 or p_fields->>'logo_jpeg' !~ '^[A-Za-z0-9+/]+={0,2}$' then raise exception 'Logo inválido' using errcode='23514';end if;
+  if octet_length(decode(p_fields->>'logo_jpeg','base64')) not between 4 and 160000 or substring(decode(p_fields->>'logo_jpeg','base64') from 1 for 3)<>decode('ffd8ff','hex') or substring(decode(p_fields->>'logo_jpeg','base64') from octet_length(decode(p_fields->>'logo_jpeg','base64'))-1 for 2)<>decode('ffd9','hex') then raise exception 'Logo inválido' using errcode='23514';end if;
+ end if;
+ if p_revision is null then
   insert into public.company_settings(owner_id,display_name,phone,address,pix_key,logo_jpeg,received_note,ready_note,notice_card,pdf_enabled) values(actor,btrim(p_fields->>'display_name'),nullif(btrim(p_fields->>'phone'),''),nullif(btrim(p_fields->>'address'),''),nullif(btrim(p_fields->>'pix_key'),''),p_fields->>'logo_jpeg',nullif(btrim(p_fields->>'received_note'),''),nullif(btrim(p_fields->>'ready_note'),''),coalesce((p_fields->>'notice_card')::boolean,true),coalesce((p_fields->>'pdf_enabled')::boolean,true)) on conflict(owner_id) do nothing returning * into r;
   if not found then raise exception 'Configuração desatualizada' using errcode='40001';end if; action:='create';
  else
@@ -27,24 +30,7 @@ begin
  insert into aroeira_private.registry_audit(actor_id,entity,record_id,action,revision) values(actor,'company',actor,action,r.revision);
  return to_jsonb(r)-'owner_id';
 end$$;
-
 revoke execute on function aroeira_private.company_command_base(bigint,jsonb) from public,anon,authenticated;
- then raise exception 'Logo inválido' using errcode='23514';end if;
-  if octet_length(decode(p_fields->>'logo_jpeg','base64')) not between 4 and 160000 or substring(decode(p_fields->>'logo_jpeg','base64') from 1 for 3)<>decode('ffd8ff','hex') or substring(decode(p_fields->>'logo_jpeg','base64') from octet_length(decode(p_fields->>'logo_jpeg','base64'))-1 for 2)<>decode('ffd9','hex') then raise exception 'Logo inválido' using errcode='23514';end if;
- end if;
- if p_revision is null then
-  insert into public.company_settings(owner_id,display_name,phone,address,pix_key) values(actor,btrim(p_fields->>'display_name'),nullif(btrim(p_fields->>'phone'),''),nullif(btrim(p_fields->>'address'),''),nullif(btrim(p_fields->>'pix_key'),'')) on conflict(owner_id) do nothing returning * into r;
-  if not found then raise exception 'Configuração desatualizada' using errcode='40001';end if; action:='create';
- else
-  update public.company_settings set display_name=btrim(p_fields->>'display_name'),phone=nullif(btrim(p_fields->>'phone'),''),address=nullif(btrim(p_fields->>'address'),''),pix_key=case when p_fields?'pix_key' then nullif(btrim(p_fields->>'pix_key'),'') else pix_key end,revision=revision+1,updated_at=clock_timestamp() where owner_id=actor and revision=p_revision returning * into r;
-  if not found then raise exception 'Configuração desatualizada' using errcode='40001';end if; action:='edit';
- end if;
- insert into aroeira_private.registry_audit(actor_id,entity,record_id,action,revision) values(actor,'company',actor,action,r.revision);
- return to_jsonb(r)-'owner_id';
-end$$;
-
-revoke execute on function aroeira_private.company_command_base(bigint,jsonb) from public,anon,authenticated;
-
 create function aroeira_private.order_sequence(a jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
 declare actor uuid:=auth.uid(); y int:=extract(year from clock_timestamp() at time zone 'America/Sao_Paulo'); n bigint; minimum_next bigint;
 begin
