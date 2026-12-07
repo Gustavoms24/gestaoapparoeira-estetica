@@ -24,7 +24,7 @@ create function aroeira_private.workspace_owner() returns uuid language sql stab
  join aroeira_private.admin_pins p on p.owner_id=m.owner_id
  join auth.users u on u.id=m.user_id
  join auth.sessions s on s.user_id=m.user_id and s.id=aroeira_private.admin_session_id()
- where m.user_id=auth.uid() and e.active and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp())
+ where m.user_id=auth.uid() and e.active and lower(u.email)=lower(e.email) and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp())
  and (s.not_after is null or s.not_after>statement_timestamp())) end
 $$;
 create function aroeira_private.workspace_role() returns text language sql stable security definer set search_path='' as $$
@@ -140,6 +140,16 @@ begin
  return jsonb_build_object('linked',email_addr is not null,'email',email_addr,'active',emp.active,'role',emp.intended_role);
 end$$;
 revoke execute on function aroeira_private.employee_access(jsonb) from public,anon,authenticated;
+-- Privilege changes invalidate all previously issued staff capabilities.
+create function aroeira_private.employee_access_changed() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if old.active is distinct from new.active or old.intended_role is distinct from new.intended_role or old.email is distinct from new.email then
+  delete from aroeira_private.admin_grants where owner_id=new.owner_id and session_id in(select s.id from auth.sessions s join aroeira_private.staff_memberships m on m.user_id=s.user_id where m.owner_id=new.owner_id and m.employee_id=new.id);
+ end if;
+ return new;
+end$$;
+revoke execute on function aroeira_private.employee_access_changed() from public,anon,authenticated;
+create trigger employee_access_changed after update of active,intended_role,email on aroeira_private.employees for each row execute function aroeira_private.employee_access_changed();
 -- Owner may remove documents for retention purposes. No file bytes are copied to the audit.
 create table aroeira_private.employee_document_removal_audit(
  owner_id uuid not null,employee_id uuid not null,document_id uuid not null,actor_id uuid not null,
