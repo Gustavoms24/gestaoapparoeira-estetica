@@ -40,7 +40,7 @@ $$;
 create or replace function aroeira_private.admin_status() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not aroeira_private.is_allowed() then raise exception 'Conta não autorizada' using errcode='42501';end if;
- return jsonb_build_object('configured',aroeira_private.pin_enrolled(),'can_unlock',aroeira_private.workspace_role() in ('owner','admin'),'can_enroll',aroeira_private.workspace_role()='owner' and exists(select 1 from auth.sessions s where s.id=aroeira_private.admin_session_id() and s.user_id=auth.uid() and s.created_at>=statement_timestamp()-interval '5 minutes' and (s.not_after is null or s.not_after>statement_timestamp())));
+ return jsonb_build_object('configured',aroeira_private.pin_enrolled(),'can_unlock',aroeira_private.workspace_role() in ('owner','admin'),'is_owner',aroeira_private.workspace_role()='owner','can_enroll',aroeira_private.workspace_role()='owner' and exists(select 1 from auth.sessions s where s.id=aroeira_private.admin_session_id() and s.user_id=auth.uid() and s.created_at>=statement_timestamp()-interval '5 minutes' and (s.not_after is null or s.not_after>statement_timestamp())));
 end$$;
 create or replace function aroeira_private.admin_pin_command(p_pin text,p_enroll boolean) returns jsonb language plpgsql security definer set search_path='' as $$
 declare actor uuid:=aroeira_private.workspace_owner();sid uuid:=aroeira_private.admin_session_id();r aroeira_private.admin_pins%rowtype;secret text;expiry timestamptz;attempts integer;
@@ -88,7 +88,7 @@ end$$;
 -- Change only the reviewed workspace-scoped functions. Never modify JWT identity.
 do $$declare f record; body text;begin
  for f in select p.oid,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where
- (n.nspname='aroeira_private' and p.proname in ('guard_order','capture_order_audit','enforce_write_budget','order_command','linked_order_command','catalog_command_base','company_command_base','merge_customers_base','registry_command_base','smart_order_command_base','smart_order_command_pricing','communication_command_base','issue_order_document_base','reset_communication_identity','sync_version','operator_order_access','product_list','product_photo','product_movements','product_save','product_move','expense_categories','expense_category_save','expense_list','expense_summary','expense_save','employee_list','employee_save','employee_history','employee_advance','employee_document_save','employee_document','finance_summary','finance_detail','order_sequence'))
+ (n.nspname='aroeira_private' and p.proname in ('guard_order','capture_order_audit','enforce_write_budget','order_command','linked_order_command','catalog_command_base','company_command_base','merge_customers_base','registry_command_base','smart_order_command_base','smart_order_command_before_receipts','communication_command_base','issue_order_document_base','reset_communication_identity','sync_version','operator_order_access','product_list','product_photo','product_movements','product_save','product_move','expense_categories','expense_category_save','expense_list','expense_summary','expense_save','employee_list','employee_save','employee_history','employee_advance','employee_document_save','employee_document','finance_summary','finance_detail','order_sequence'))
  or (n.nspname='public' and p.proname in ('aroeira_smart_order_command','aroeira_linked_order_command','aroeira_order_command'))
  loop
   body:=pg_get_functiondef(f.oid);
@@ -120,7 +120,7 @@ begin
  select * into current_link from aroeira_private.staff_memberships where owner_id=actor and employee_id=eid;
  if a->>'action'='link' then
   if not emp.active or emp.email is null or not aroeira_private.pin_enrolled() then raise exception 'Cadastro ativo, e-mail e PIN são obrigatórios' using errcode='23514';end if;
-  select u.id into target from auth.users u where lower(u.email)=lower(emp.email) and u.email_confirmed_at is not null and not coalesce(u.is_anonymous,false);
+  select u.id into target from auth.users u where lower(u.email)=lower(emp.email) and u.email_confirmed_at is not null and not coalesce(u.is_anonymous,false) and (u.banned_until is null or u.banned_until<=statement_timestamp());
   if target is null or target=actor or exists(select 1 from aroeira_private.allowed_accounts where user_id=target) then raise exception 'Conta individual verificada não encontrada ou já é proprietária' using errcode='23514';end if;
   if current_link.user_id is not null and current_link.user_id<>target then raise exception 'Desvincule o acesso anterior primeiro' using errcode='23514';end if;
   perform aroeira_private.enforce_write_budget();
@@ -166,7 +166,9 @@ begin
  when 'expense_save' then r:=aroeira_private.expense_save(p_args);
  when 'expense_summary' then r:=aroeira_private.expense_summary(p_args);
  when 'employees' then r:=aroeira_private.employee_list();
- when 'employee_save' then r:=aroeira_private.employee_save(p_args);
+ when 'employee_save' then
+  if aroeira_private.workspace_role() is distinct from 'owner' then raise exception 'Somente o proprietário pode editar cadastros e permissões' using errcode='42501';end if;
+  r:=aroeira_private.employee_save(p_args);
  when 'employee_history' then r:=aroeira_private.employee_history(p_args);
  when 'employee_advance' then r:=aroeira_private.employee_advance(p_args);
  when 'employee_document_save' then r:=aroeira_private.employee_document_save(p_args);
