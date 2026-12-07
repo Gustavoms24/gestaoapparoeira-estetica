@@ -85,6 +85,7 @@ assert.throws(()=>financeTotals({...finance,service_received:'2.3'}));
 assert.ok(financeTotals({...finance,service_received:'0',product_received:'0'}).net<0n);
 console.log('Finance checks passed: exact cents, separate cash flows and operating results, unknown cost, legacy receipts and negative net.');
 
+{
 const {makePdf,makeXlsx,decimalCents}=await moduleFrom('src/report-export.ts');
 assert.equal(decimalCents('-12345'),'-123.45');assert.equal(decimalCents('9007199254740993'),'90071992547409.93');assert.throws(()=>decimalCents('2.5'));
 const sheets=[{name:'Resumo',rows:[['Indicador','Valor'],['=HYPERLINK("https://example.invalid")',{cents:'12345'}],['Crédito & débito',{cents:'-100'}],['Valor exato',{cents:'9007199254740993'}]]},{name:'Serviços',rows:[['Nome','Qtd'],...Array.from({length:100},(_,i)=>['Lavagem '+i,1])]}];
@@ -93,3 +94,5 @@ let offset=0;const parts=new Map();while(xlsx.readUInt32LE(offset)===0x04034b50)
 assert.equal(xlsx.readUInt32LE(offset),0x02014b50);assert.ok(parts.has('[Content_Types].xml'));assert.ok(parts.has('xl/worksheets/sheet2.xml'));const sheet=parts.get('xl/worksheets/sheet1.xml');assert.ok(sheet.includes('<v>123.45</v>'));assert.ok(sheet.includes('<v>-1.00</v>'));assert.ok(sheet.includes('90071992547409.93'));assert.ok(sheet.includes('Crédito &amp; débito'));assert.ok(sheet.includes('t="inlineStr"'));assert.ok(!sheet.includes('<f>'));
 const pdf=Buffer.from(makePdf(sheets,'2026-12-01 a 2026-12-07')).toString('ascii');assert.ok(pdf.startsWith('%PDF-1.4'));const start=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(pdf.slice(start,start+4),'xref');assert.ok(Number(pdf.match(/\/Count (\d+)/)[1])>1);for(const line of pdf.slice(start).split('\n').filter(l=>/^\d{10} 00000 n/.test(l))){const pos=Number(line.slice(0,10));assert.match(pdf.slice(pos,pos+20),/^\d+ 0 obj/)}assert.ok(pdf.endsWith('%%EOF\n'));
 console.log('Report export checks passed: native ZIP/XML workbook, numeric cents, literal text, multi-page PDF and xref offsets.');
+
+}
