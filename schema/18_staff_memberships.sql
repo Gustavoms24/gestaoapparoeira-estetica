@@ -95,11 +95,13 @@ do $$declare f record; body text;begin
   if strpos(body,'auth.uid()')>0 then
    body:=replace(body,'auth.uid()','aroeira_private.workspace_owner()');
    if f.proname='capture_order_audit' then body:=replace(body,'values(new.owner_id,actor,new.id','values(new.owner_id,auth.uid(),new.id');end if;
+   if f.proname='registry_command_base' then body:=replace(body,'values(actor,p_entity,rid,action,rev)','values(auth.uid(),p_entity,rid,action,rev)');end if;
+   if f.proname='smart_order_command_before_receipts' then body:=replace(body,'values(actor,actor,p_id','values(actor,auth.uid(),p_id');end if;
    execute body;
   end if;
  end loop;
  -- The renamed pricing function may have a different name: fail closed on any missed private owner lookup.
- if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='aroeira_private' and p.prosrc like '%auth.uid()%' and p.proname not in ('workspace_owner','workspace_role','admin_status','admin_pin_command','admin_valid','admin_lock','capture_order_audit','admin_request')) then
+ if exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='aroeira_private' and p.prosrc like '%auth.uid()%' and p.proname not in ('workspace_owner','workspace_role','admin_status','admin_pin_command','admin_valid','admin_lock','capture_order_audit','registry_command_base','smart_order_command_before_receipts','admin_request')) then
   raise exception 'Unreviewed identity-dependent function in workspace migration';
  end if;
 end$$;
@@ -138,6 +140,23 @@ begin
  return jsonb_build_object('linked',email_addr is not null,'email',email_addr,'active',emp.active,'role',emp.intended_role);
 end$$;
 revoke execute on function aroeira_private.employee_access(jsonb) from public,anon,authenticated;
+-- Owner may remove documents for retention purposes. No file bytes are copied to the audit.
+create table aroeira_private.employee_document_removal_audit(
+ owner_id uuid not null,employee_id uuid not null,document_id uuid not null,actor_id uuid not null,
+ removed_at timestamptz not null default clock_timestamp(),primary key(owner_id,document_id));
+alter table aroeira_private.employee_document_removal_audit enable row level security;
+revoke all on aroeira_private.employee_document_removal_audit from public,anon,authenticated;
+create function aroeira_private.employee_document_delete(a jsonb) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare actor uuid:=auth.uid(); k uuid:=(a->>'id')::uuid; d aroeira_private.employee_documents%rowtype;
+begin
+ if aroeira_private.workspace_role() is distinct from 'owner' then raise exception 'Somente o proprietário pode remover documentos' using errcode='42501';end if;
+ if k is null then raise exception 'Documento inválido' using errcode='23514';end if;
+ perform aroeira_private.enforce_write_budget();
+ delete from aroeira_private.employee_documents where owner_id=actor and id=k returning * into d;
+ if found then insert into aroeira_private.employee_document_removal_audit(owner_id,employee_id,document_id,actor_id) values(actor,d.employee_id,k,actor);end if;
+ return jsonb_build_object('removed',true);
+end$$;
+revoke execute on function aroeira_private.employee_document_delete(jsonb) from public,anon,authenticated;
 -- Existing legacy entrypoints are no longer needed by the current client. Deny direct calls.
 revoke execute on function public.aroeira_order_command(text,text,bigint,jsonb),public.aroeira_linked_order_command(text,text,bigint,jsonb,uuid,bigint) from public,anon,authenticated;
 revoke execute on function aroeira_private.order_command(text,text,bigint,jsonb),aroeira_private.linked_order_command(text,text,bigint,jsonb,uuid,bigint) from public,anon,authenticated;
@@ -176,6 +195,7 @@ begin
  when 'finance_detail' then r:=aroeira_private.finance_detail(p_args);
  when 'finance_summary' then r:=aroeira_private.finance_summary(p_args);
  when 'order_sequence' then r:=aroeira_private.order_sequence(p_args);
+ when 'employee_document_delete' then r:=aroeira_private.employee_document_delete(p_args);
  when 'employee_access' then r:=aroeira_private.employee_access(p_args);
  when 'status' then r:=jsonb_build_object('ok',true);
  when 'catalog_command' then r:=aroeira_private.catalog_command_base((p_args->>'p_id')::uuid,(p_args->>'p_revision')::bigint,p_args->'p_fields');
