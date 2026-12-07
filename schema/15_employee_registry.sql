@@ -72,7 +72,9 @@ begin
  when 'expense_categories' then r:=aroeira_private.expense_categories();
  when 'expense_category_save' then r:=aroeira_private.expense_category_save(p_args);
  when 'expenses' then r:=aroeira_private.expense_list(p_args);
- when 'expense_save' then r:=aroeira_private.expense_save(p_args);
+ when 'expense_save' then
+  if exists(select 1 from aroeira_private.expenses where owner_id=actor and id=(p_args->>'id')::uuid and employee_id is not null) then raise exception 'Edite o vale no cadastro do funcionário' using errcode='23514';end if;
+  r:=aroeira_private.expense_save(p_args);
  when 'expense_summary' then r:=aroeira_private.expense_summary(p_args);
  when 'employees' then r:=aroeira_private.employee_list(p_args);
  when 'employee_save' then r:=aroeira_private.employee_save(p_args);
