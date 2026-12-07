@@ -65,9 +65,12 @@ do $$declare g jsonb;t text;admin_token text;r jsonb;sid uuid;emp uuid:=gen_rand
  if r->>'service_billed' is distinct from '6400' or r->>'service_received' is distinct from '6400' or r->>'product_received' is distinct from '1500' or r->>'product_cost' is distinct from '700' or r->>'advances' is distinct from '1000' or r->>'cash_advances' is distinct from '1000' then raise exception 'Finance integration totals mismatch';end if;
  begin perform public.aroeira_admin_request(admin_token,'employee_access',jsonb_build_object('employee_id',emp,'action','unlink'));raise exception 'Manager changed staff access';exception when insufficient_privilege then null;end;
  begin perform public.aroeira_admin_request(admin_token,'employee_save',jsonb_build_object('id',emp,'revision',1,'name','Operador','intended_role','admin','active',true));raise exception 'Manager escalated staff role';exception when insufficient_privilege then null;end;
+ begin perform public.aroeira_admin_request(admin_token,'employee_document_delete',jsonb_build_object('id',doc));raise exception 'Manager deleted staff document';exception when insufficient_privilege then null;end;
  -- The owner revokes the staff account, and its existing session must stop working.
  perform set_config('request.jwt.claim.sub',current_setting('aroeira.test_owner'),true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('aroeira.test_owner'),'role','authenticated','session_id',current_setting('aroeira.test_owner_session'),'is_anonymous',false)::text,true);
+ perform public.aroeira_admin_request(t,'employee_document_delete',jsonb_build_object('id',doc));
+ r:=public.aroeira_admin_request(t,'employee_history',jsonb_build_object('employee_id',emp));if jsonb_array_length(r->'documents')<>0 then raise exception 'Document removal failed';end if;
  perform public.aroeira_admin_request(t,'employee_access',jsonb_build_object('employee_id',emp,'action','unlink'));
  perform set_config('request.jwt.claim.sub',current_setting('aroeira.test_operator'),true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('aroeira.test_operator'),'role','authenticated','session_id',current_setting('aroeira.test_operator_session'),'is_anonymous',false)::text,true);
