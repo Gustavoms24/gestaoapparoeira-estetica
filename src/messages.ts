@@ -13,19 +13,19 @@ export function serviceLines(v:Vehicle){
  const names=items.map(n=>n.trim()).filter(Boolean);
  return names.length?names.map(n=>'• '+n).join('\n'):'• Conforme a ordem de serviço';
 }
-export function receivedMessage(v:Vehicle,company?:string){
+export function receivedMessage(v:Vehicle,company?:string,note?:string|null){
  const name=companyOf(company);
- return [greeting(v),identification(v)+' foi recebido com sucesso na '+name+'.','Serviços programados:\n'+serviceLines(v),'Assim que os serviços forem concluídos, entraremos em contato para avisar que o veículo está pronto para retirada.','Qualquer dúvida, estamos à disposição.','Atenciosamente,\n'+name].join('\n\n')
+ return [greeting(v),identification(v)+' foi recebido com sucesso na '+name+'.','Serviços programados:\n'+serviceLines(v),'Assim que os serviços forem concluídos, entraremos em contato para avisar que o veículo está pronto para retirada.','Qualquer dúvida, estamos à disposição.',...(note?.trim()?[note.trim()]:[]),'Atenciosamente,\n'+name].join('\n\n')
 }
-export function readyMessage(v:Vehicle,company?:string,pix?:string|null){
+export function readyMessage(v:Vehicle,company?:string,pix?:string|null,note?:string|null){
  const name=companyOf(company);
- return [greeting(v),'Temos uma ótima notícia! '+identification(v)+' está pronto para retirada na '+name+'.','Serviços realizados:\n'+serviceLines(v),paymentLines(v,pix),'Você já pode comparecer para retirar o veículo. Se desejar, nos informe o horário previsto para retirada.','Agradecemos a confiança! Qualquer dúvida, estamos à disposição.','Atenciosamente,\n'+name].join('\n\n')
+ return [greeting(v),'Temos uma ótima notícia! '+identification(v)+' está pronto para retirada na '+name+'.','Serviços realizados:\n'+serviceLines(v),paymentLines(v,pix),'Você já pode comparecer para retirar o veículo. Se desejar, nos informe o horário previsto para retirada.','Agradecemos a confiança! Qualquer dúvida, estamos à disposição.',...(note?.trim()?[note.trim()]:[]),'Atenciosamente,\n'+name].join('\n\n')
 }
 export function messageActionLabel(status:number){return status===0||status===1?'Avisar recebimento':status===2?'Avisar retirada':status===3?'Confirmar entrega':'Abrir WhatsApp'}
-export function statusMessage(v:Vehicle,company?:string,pix?:string|null){
+export function statusMessage(v:Vehicle,company?:string,pix?:string|null,notes?:{received_note?:string|null;ready_note?:string|null}){
  const name=companyOf(company);
- if(v.status===0||v.status===1)return receivedMessage(v,name);
- if(v.status===2)return readyMessage(v,name,pix);
+ if(v.status===0||v.status===1)return receivedMessage(v,name,notes?.received_note);
+ if(v.status===2)return readyMessage(v,name,pix,notes?.ready_note);
  if(v.status===3)return [greeting(v),identification(v)+' foi entregue após a conclusão dos serviços na '+name+'.','Serviços realizados:\n'+serviceLines(v),'Agradecemos a confiança e esperamos atendê-lo novamente!','Atenciosamente,\n'+name].join('\n\n');
  return [greeting(v),identification(v)+' possui uma atualização no atendimento.','Atenciosamente,\n'+name].join('\n\n')
 }
