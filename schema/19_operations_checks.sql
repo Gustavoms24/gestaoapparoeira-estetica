@@ -1,0 +1,42 @@
+-- Run in a rollback-only transaction. Synthetic users and records only.
+do $$declare u uuid:=gen_random_uuid();s uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid();begin
+ insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,role,aud) values(u,u::text||'@example.invalid',now(),now(),now(),'authenticated','authenticated'),(outsider,outsider::text||'@example.invalid',now(),now(),now(),'authenticated','authenticated');
+ insert into auth.sessions(id,user_id,created_at,updated_at) values(s,u,now(),now()),(sid,outsider,now(),now());
+ insert into aroeira_private.allowed_accounts(user_id) values(u);
+ perform set_config('aroeira.test_user',u::text,true);perform set_config('aroeira.test_session',s::text,true);
+ perform set_config('aroeira.other_user',outsider::text,true);perform set_config('aroeira.other_session',sid::text,true);
+end$$;
+set local role authenticated;
+do $$declare t text;r jsonb;c uuid;v uuid;svc uuid;a uuid:=gen_random_uuid();pic uuid:=gen_random_uuid();oid text;booking jsonb;day date:=(now() at time zone 'America/Sao_Paulo')::date+1;lo timestamptz;hi timestamptz;checks jsonb:='{"body":"damage","glass":"ok","wheels":"ok","interior":"ok","lights":"ok","accessories":"na"}'; photo text:='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAsICAoIBwsKCQoNDAsNERwSEQ8PESIZGhQcKSQrKigkJyctMkA3LTA9MCcnOEw5PUNFSElIKzZPVU5GVEBHSEX/2wBDAQwNDREPESESEiFFLicuRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUX/wAARCAAEAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AK4AD//Z';begin
+ perform set_config('request.jwt.claim.sub',current_setting('aroeira.test_user'),true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('aroeira.test_user'),'role','authenticated','session_id',current_setting('aroeira.test_session'),'is_anonymous',false)::text,true);
+ r:=public.aroeira_admin_pin_command('728491',true);t:=r->>'token';if t is null then raise exception 'PIN setup failed';end if;
+ r:=public.aroeira_admin_request(t,'registry_command','{"p_entity":"customer","p_id":null,"p_revision":null,"p_fields":{"name":"Cliente teste agenda","phone":"11999999999"}}');c:=(r->>'id')::uuid;
+ r:=public.aroeira_admin_request(t,'registry_command',jsonb_build_object('p_entity','vehicle','p_id',null,'p_revision',null,'p_fields',jsonb_build_object('plate','TST7X85','model','Teste agenda','category','small','customer_id',c)));v:=(r->>'id')::uuid;
+ r:=public.aroeira_admin_request(t,'catalog_command','{"p_id":null,"p_revision":null,"p_fields":{"name":"Lavagem teste","default_cents":6400,"active":true,"moto_cents":null,"small_cents":6400,"medium_cents":7400}}');svc:=(r->>'id')::uuid;
+ lo:=(day+time '10:00') at time zone 'America/Sao_Paulo';hi:=lo+interval '1 hour';
+ booking:=jsonb_build_object('id',a,'revision',null,'customer_id',c,'vehicle_id',v,'starts_at',lo,'ends_at',hi,'notes','Teste');
+ r:=public.aroeira_operations_request('agenda_save',booking,null);if r->>'state'<>'scheduled' then raise exception 'Save failed';end if;
+ if jsonb_array_length(public.aroeira_operations_request('agenda_list',jsonb_build_object('day',day),null))<>1 then raise exception 'Calendar mismatch';end if;
+ begin perform public.aroeira_operations_request('agenda_save',booking||jsonb_build_object('id',gen_random_uuid()),null);raise exception 'Overlap allowed';exception when unique_violation then null;end;
+ r:=public.aroeira_operations_request('agenda_state',jsonb_build_object('id',a,'revision',1,'state','confirmed'),null);if r->>'state'<>'confirmed' then raise exception 'Confirm failed';end if;
+ begin perform public.aroeira_operations_request('agenda_convert',jsonb_build_object('id',a,'revision',2,'catalog_ids',jsonb_build_array(svc),'items','[{"name":"Lavagem teste","cents":1}]'::jsonb),null);raise exception 'Forged price accepted';exception when serialization_failure then null;end;
+ r:=public.aroeira_operations_request('agenda_convert',jsonb_build_object('id',a,'revision',2,'catalog_ids',jsonb_build_array(svc),'items','[{"name":"Lavagem teste","cents":6400}]'::jsonb),null);oid:=r->>'order_id';
+ if oid is null or not exists(select 1 from public.service_orders where id=oid and status=1) then raise exception 'Order missing';end if;
+ if public.aroeira_operations_request('agenda_convert',jsonb_build_object('id',a,'revision',2),null)->>'order_id' is distinct from oid then raise exception 'Conversion not idempotent';end if;
+ begin perform public.aroeira_operations_request('inspection_save',jsonb_build_object('order_id',oid,'phase','entry','items',checks,'notes',''),null);raise exception 'Missing damage notes allowed';exception when check_violation then null;end;
+ perform public.aroeira_operations_request('inspection_save',jsonb_build_object('order_id',oid,'phase','entry','items',checks,'notes','Risco'),null);
+ begin perform public.aroeira_operations_request('inspection_save',jsonb_build_object('order_id',oid,'phase','entry','items',checks,'notes','Alterado'),null);raise exception 'Inspection overwritten';exception when serialization_failure then null;end;
+ perform public.aroeira_operations_request('photo_save',jsonb_build_object('order_id',oid,'phase','entry','id',pic,'caption','Teste','contents',photo),null);
+ perform public.aroeira_operations_request('photo_save',jsonb_build_object('order_id',oid,'phase','entry','id',pic,'caption','Teste','contents',photo),null);
+ r:=public.aroeira_operations_request('evidence_list',jsonb_build_object('order_id',oid),null);if jsonb_array_length(r->'photos')<>1 or jsonb_array_length(r->'inspections')<>1 then raise exception 'Evidence list failed';end if;
+ if public.aroeira_operations_request('photo_get',jsonb_build_object('order_id',oid,'id',pic),null)->>'contents' is distinct from photo then raise exception 'Photo roundtrip failed';end if;
+ begin perform public.aroeira_operations_request('inspection_save',jsonb_build_object('order_id',oid,'phase','exit','items',checks,'notes','Teste'),null);raise exception 'Exit inspection too early';exception when check_violation then null;end;
+ r:=public.aroeira_smart_order_command(oid,'advance',(select revision from public.service_orders where id=oid),'{}',null,null,null,null,false,null);
+ perform public.aroeira_operations_request('inspection_save',jsonb_build_object('order_id',oid,'phase','exit','items',checks,'notes','Teste saída'),null);
+ if has_table_privilege('authenticated','aroeira_private.vehicle_evidence','SELECT') then raise exception 'Direct evidence access';end if;
+ perform set_config('request.jwt.claim.sub',current_setting('aroeira.other_user'),true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',current_setting('aroeira.other_user'),'role','authenticated','session_id',current_setting('aroeira.other_session'),'is_anonymous',false)::text,true);
+ begin perform public.aroeira_operations_request('photo_get',jsonb_build_object('order_id',oid,'id',pic),t);raise exception 'Foreign photo access';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
