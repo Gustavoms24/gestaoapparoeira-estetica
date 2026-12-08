@@ -96,3 +96,15 @@ const pdf=Buffer.from(makePdf(sheets,'2026-12-01 a 2026-12-07')).toString('ascii
 console.log('Report export checks passed: native ZIP/XML workbook, numeric cents, literal text, multi-page PDF and xref offsets.');
 
 }
+
+{
+ const {setupSummary,adminIdentityChanged}=await moduleFrom('src/setup-model.ts');
+ const initial={pin:true,company:false,pix:false,services:[],expenseCategories:0,employees:0};
+ assert.equal(setupSummary(initial).requiredDone,1);
+ const ready=setupSummary({...initial,company:true,services:[{active:true,small_cents:0,medium_cents:7400,moto_cents:null},{active:false,moto_cents:1200}]});
+ assert.equal(ready.requiredDone,3);assert.equal(ready.requiredTotal,3);assert.equal(ready.rows.find(r=>r.page==='Serviços').done,true);assert.ok(ready.rows.find(r=>r.page==='Serviços').detail.includes('0 moto(s)'));
+ assert.equal(setupSummary({...initial,services:[{active:true,small_cents:-1,medium_cents:7400}]}).requiredDone,1);
+ assert.equal(adminIdentityChanged(undefined,'owner'),false);assert.equal(adminIdentityChanged('owner','owner'),false);assert.equal(adminIdentityChanged('owner','operator'),true);assert.equal(adminIdentityChanged('owner',null),true);
+ assert.ok(statusMessage(b,'Empresa teste','chave-teste',{ready_note:'Retirada até 18h'}).includes('Retirada até 18h'));assert.ok(statusMessage(a,'Empresa teste',null,{received_note:'Aberto até 18h'}).includes('Aberto até 18h'));
+ console.log('Post-release checks passed: setup readiness, zero price, optional steps, identity change and custom messages.');
+}
