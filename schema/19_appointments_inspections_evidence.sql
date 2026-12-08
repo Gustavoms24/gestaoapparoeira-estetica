@@ -29,7 +29,7 @@ create function aroeira_private.operations_request(op text,a jsonb,token text) r
 declare w uuid:=aroeira_private.workspace_owner(); actor uuid:=auth.uid(); admin boolean:=coalesce(aroeira_private.admin_valid(token),false);
  k uuid; cid uuid; vid uuid; start_at timestamptz; end_at timestamptz; d date; n text; st text; rev bigint; p aroeira_private.appointments%rowtype;
  c public.customers%rowtype; v public.registered_vehicles%rowtype; s public.service_catalog%rowtype; o public.service_orders%rowtype;
- oid text; phase text; fields jsonb; ids jsonb; items jsonb:='[]'; item jsonb; key text; price bigint; result jsonb;
+ oid text; phase_key text; fields jsonb; ids jsonb; items jsonb:='[]'; item jsonb; key text; price bigint; result jsonb;
  photo bytea; evidence aroeira_private.vehicle_evidence%rowtype; inspection aroeira_private.vehicle_inspections%rowtype;
  keys text[]:=array['body','glass','wheels','interior','lights','accessories'];
 begin
@@ -79,7 +79,7 @@ begin
   end if;
   return to_jsonb(p)-'owner_id'-'actor_id';
  end if;
- oid:=a->>'order_id';phase:=a->>'phase';
+ oid:=a->>'order_id';phase_key:=a->>'phase';
  select * into o from public.service_orders where owner_id=w and id=oid;
  if o.id is null or (not admin and not aroeira_private.operator_order_access(oid)) then raise exception 'Ordem indisponível' using errcode='42501';end if;
  if op='evidence_list' then
@@ -90,10 +90,10 @@ begin
   if not found then raise exception 'Foto indisponível' using errcode='42501';end if;
   return jsonb_build_object('contents',replace(encode(evidence.contents,'base64'),E'\n',''));
  end if;
- if op not in ('inspection_save','photo_save') or phase is null or phase not in ('entry','exit') then raise exception 'Operação inválida' using errcode='23514';end if;
+ if op not in ('inspection_save','photo_save') or phase_key is null or phase_key not in ('entry','exit') then raise exception 'Operação inválida' using errcode='23514';end if;
  perform aroeira_private.enforce_write_budget();
  select * into o from public.service_orders where owner_id=w and id=oid for update;
- if not found or o.status=3 or (phase='entry' and o.status not in (0,1)) or (phase='exit' and o.status<>2) then raise exception 'Fase encerrada ou indisponível' using errcode='23514';end if;
+ if not found or o.status=3 or (phase_key='entry' and o.status not in (0,1)) or (phase_key='exit' and o.status<>2) then raise exception 'Fase encerrada ou indisponível' using errcode='23514';end if;
  if op='inspection_save' then
   fields:=a->'items';n:=coalesce(btrim(a->>'notes'),'');
   if jsonb_typeof(fields) is distinct from 'object' or length(n)>2000 or (select count(*) from jsonb_object_keys(fields))<>6 then raise exception 'Checklist inválido' using errcode='23514';end if;
@@ -101,12 +101,12 @@ begin
    if fields->>key is null or fields->>key not in ('ok','damage','na') then raise exception 'Item inválido' using errcode='23514';end if;
   end loop;
   if exists(select 1 from jsonb_each_text(fields) j where j.value='damage') and n='' then raise exception 'Descreva as avarias' using errcode='23514';end if;
-  select * into inspection from aroeira_private.vehicle_inspections i where i.owner_id=w and i.order_id=oid and i.phase=operations_request.phase;
+  select * into inspection from aroeira_private.vehicle_inspections i where i.owner_id=w and i.order_id=oid and i.phase=phase_key;
   if found then
    if inspection.items=fields and inspection.notes=n then return jsonb_build_object('ok',true);end if;
    raise exception 'Checklist já finalizado' using errcode='40001';
   end if;
-  insert into aroeira_private.vehicle_inspections(owner_id,order_id,phase,items,notes,actor_id) values(w,oid,phase,fields,n,actor);
+  insert into aroeira_private.vehicle_inspections(owner_id,order_id,phase,items,notes,actor_id) values(w,oid,phase_key,fields,n,actor);
  else
   k:=(a->>'id')::uuid;n:=coalesce(btrim(a->>'caption'),'');
   if k is null or length(n)>200 or a->>'contents' is null or length(a->>'contents')>533336 then raise exception 'Foto inválida' using errcode='23514';end if;
@@ -114,11 +114,11 @@ begin
   if octet_length(photo) not between 5 and 400000 or substring(photo from 1 for 3)<>decode('ffd8ff','hex') or substring(photo from octet_length(photo)-1 for 2)<>decode('ffd9','hex') then raise exception 'JPEG inválido' using errcode='23514';end if;
   select * into evidence from aroeira_private.vehicle_evidence where owner_id=w and id=k;
   if found then
-   if evidence.order_id=oid and evidence.phase=phase and evidence.caption=n and evidence.contents=photo then return jsonb_build_object('ok',true);end if;
+   if evidence.order_id=oid and evidence.phase=phase_key and evidence.caption=n and evidence.contents=photo then return jsonb_build_object('ok',true);end if;
    raise exception 'Identificador já utilizado' using errcode='23514';
   end if;
-  if (select count(*) from aroeira_private.vehicle_evidence e where e.owner_id=w and e.order_id=oid and e.phase=operations_request.phase)>=8 then raise exception 'Limite de fotos por fase' using errcode='23514';end if;
-  insert into aroeira_private.vehicle_evidence(owner_id,id,order_id,phase,caption,contents,actor_id) values(w,k,oid,phase,n,photo,actor);
+  if (select count(*) from aroeira_private.vehicle_evidence e where e.owner_id=w and e.order_id=oid and e.phase=phase_key)>=8 then raise exception 'Limite de fotos por fase' using errcode='23514';end if;
+  insert into aroeira_private.vehicle_evidence(owner_id,id,order_id,phase,caption,contents,actor_id) values(w,k,oid,phase_key,n,photo,actor);
  end if;
  return jsonb_build_object('ok',true);
 end$$;
